@@ -66,7 +66,7 @@ They share `tools/ch-api.mjs` (one queue per key, 0.5 s apart, pausing when the 
 
 **Switches.** The nightly charges read and the weekly website crawl only run on schedule when the repository variables `CHARGES_NIGHTLY` and `WEB_CRAWL` are `on` (Settings > Secrets and variables > Actions > Variables); a run started by hand always runs. Officers are re-read after `OFFICERS_DAYS` (default 120).
 
-**On the pages.** Firm pages show "Who runs <firm>" (current officers with roles and how long they've served, past officers folded away), creditors, retained profits and a profit and loss table when the accounts include one, director changes in the timeline, and a directors FAQ. Market moves has new directors, directors leaving (counted, not named) and insolvencies. Firms in insolvency aren't listed in the directory, so their insolvency card (built for both page types) shows only if that changes.
+**On the pages.** Firm pages show "Who runs <firm>" (current officers with roles and how long they've served, past officers folded away), creditors, retained profits and a profit and loss table when the accounts include one, director changes in the timeline, and a directors FAQ. Market moves has new directors, directors leaving (counted, not named) and insolvencies. Firms in liquidation, administration, a voluntary arrangement or receivership aren't listed anywhere (directory, rankings, towns, explorer, search), but each has a page: static when the file budget has room after every live firm, otherwise drawn by the data-driven page. Their pages lead with the insolvency card and drop the Score, market position and promo; static ones are in the sitemap, and Market moves links to them.
 
 ## Size and Cloudflare's file limit
 
