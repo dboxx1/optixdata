@@ -1,0 +1,30 @@
+{
+ "month": "2026-12",
+ "asOf": "2026-12-16",
+ "firms": 4905,
+ "llp": 6,
+ "byRegion": {
+  "London": 707,
+  "South East": 859,
+  "East of England": 566,
+  "South West": 380,
+  "West Midlands": 397,
+  "East Midlands": 277,
+  "Yorkshire and the Humber": 375,
+  "North West": 633,
+  "North East": 121,
+  "Wales": 203,
+  "Scotland": 296,
+  "Northern Ireland": 89
+ },
+ "status": {
+  "ok": 4470,
+  "od": 177,
+  "so": 258,
+  "ins": 127
+ },
+ "websites": 0,
+ "corpOwned": 505,
+ "priced": 0,
+ "prices": {}
+}
