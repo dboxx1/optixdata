@@ -29,6 +29,7 @@ export function client(key) {
       catch (e) { log('network error, retrying:', String(e).slice(0, 80)); await sleep(5000); continue; }
       if (r.status === 429) { log('rate limited, waiting 5 minutes'); await sleep(300000); continue; }
       if (r.status === 401) throw new Error('the API key was refused (401): check this site\'s CH_API_KEY_ secret');
+      if (r.status === 403 && i < 3) { log('403 from Companies House (a firewall block?), retrying in a minute'); await sleep(60000); continue; }
       if (r.status >= 500) { log(r.status, 'from Companies House, retrying'); await sleep(10000); continue; }
       // the main API's own window (the document service sends headers of its own, which aren't this key's limit)
       if (url.startsWith(API)) {

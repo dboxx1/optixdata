@@ -72,19 +72,20 @@ jobs:
             left=$(( (FILL_UNTIL - $(date +%s)) / 60 )); [ "$left" -lt 1 ] && break
             echo "::group::$w ($left minutes left)"
             case "$w" in
-              charges) CHARGES_MINUTES=$left node tools/charges-pull.mjs --site "$S" $m ;;
-              insolvency) node tools/insolvency-pull.mjs --site "$S" $m ;;
-              officers) node tools/officers-pull.mjs --site "$S" $m ;;
+              charges) CHARGES_MINUTES=$left node tools/charges-pull.mjs --site "$S" $m || echo "::warning::charges stopped early" ;;
+              insolvency) node tools/insolvency-pull.mjs --site "$S" $m || echo "::warning::insolvency stopped early" ;;
+              officers) node tools/officers-pull.mjs --site "$S" $m || echo "::warning::officers stopped early" ;;
               accounts)
                 # the bulk backfill may have added years since this job started: skip firms it now covers
                 git fetch -q --depth 1 origin main && git checkout origin/main -- "sites/$S/data/accounts.json" 2>/dev/null || true
                 git checkout origin/main -- "sites/$S/data/accounts-api.json" 2>/dev/null || true
-                node tools/accounts-api.mjs --site "$S" $m ;;
+                node tools/accounts-api.mjs --site "$S" $m || echo "::warning::accounts stopped early" ;;
               *) echo "unknown reader: $w" ;;
             esac
             echo "::endgroup::"
           done
       - uses: actions/upload-artifact@v4
+        if: always()
         with:
           name: fill-${{ matrix.site }}
           path: |

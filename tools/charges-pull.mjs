@@ -52,6 +52,7 @@ async function get(url) {
     const r = await fetch(url, { headers: { Authorization: auth } });
     if (r.status === 429) { log('rate limited, waiting 5 minutes'); await sleep(300000); continue; }
     if (r.status === 401) throw new Error('the API key was refused (401): check this site\'s CH_API_KEY_ secret');
+    if (r.status === 403 && i < 2) { log('403 from Companies House (a firewall block?), retrying in a minute'); await sleep(60000); continue; }
     // stay well inside 600 per 5 minutes: if under 60 are left in this window, wait for it to reset
     const left = +r.headers.get('x-ratelimit-remain'), reset = +r.headers.get('x-ratelimit-reset');
     if (left >= 0 && left < 60 && reset) { const ms = reset * 1000 - Date.now() + 2000; if (ms > 0 && ms < 310000) { log(`${left} requests left in this window, waiting ${Math.round(ms / 1000)}s`); await sleep(ms); } }
