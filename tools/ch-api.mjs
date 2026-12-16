@@ -30,8 +30,11 @@ export function client(key) {
       if (r.status === 429) { log('rate limited, waiting 5 minutes'); await sleep(300000); continue; }
       if (r.status === 401) throw new Error('the API key was refused (401): check this site\'s CH_API_KEY_ secret');
       if (r.status >= 500) { log(r.status, 'from Companies House, retrying'); await sleep(10000); continue; }
-      const left = +r.headers.get('x-ratelimit-remain'), reset = +r.headers.get('x-ratelimit-reset');
-      if (left >= 0 && left < 60 && reset) { const ms = reset * 1000 - Date.now() + 2000; if (ms > 0 && ms < 310000) await sleep(ms); }
+      // the main API's own window (the document service sends headers of its own, which aren't this key's limit)
+      if (url.startsWith(API)) {
+        const left = +r.headers.get('x-ratelimit-remain'), reset = +r.headers.get('x-ratelimit-reset');
+        if (r.headers.has('x-ratelimit-remain') && left < 60 && reset) { const ms = reset * 1000 - Date.now() + 2000; if (ms > 0 && ms < 310000) { log(`${left} requests left in this window, waiting ${Math.round(ms / 1000)}s`); await sleep(ms); } }
+      }
       return r;
     }
     throw new Error('Companies House kept failing: ' + url);
