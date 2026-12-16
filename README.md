@@ -51,6 +51,23 @@ ScaffoldData and SolicitorData stay in their own repos for now. `test/scaffold.c
    - **Build budget:** the Optix account is on the Workers free plan: one build at a time, 20 minutes per build, 3,000 build minutes a month. Each nightly data commit rebuilds all 10 Previews one after another (about an hour in all, HaulageData the longest at about 10 minutes), so the nightly job uses roughly 1,500 to 2,000 minutes a month. Workers Paid ($5 a month) gives 6,000 minutes and 6 builds at once.
    - **To push a site live:** set `live: true` in its `site.config.mjs` (drops noindex), switch the Worker's production branch from `holding` to `main`, and add the custom domain under the Worker's Domains tab.
 
+## What only the API has: the fill
+
+**"Companies House API fill"** (`.github/workflows/api-fill.yml`, run by hand) reads, site by site with each site's own key, what the bulk files don't have. In each site's job the readers run one after another, so a key is never used twice at once, and the job stops after the minutes given and keeps what it read. Run it again to carry on: each reader skips firms it has already read.
+
+| Reader | Writes | What it keeps |
+|---|---|---|
+| `tools/charges-pull.mjs` | `data/charges.json` | registers of charges (secured borrowing), holders only when they're organisations |
+| `tools/insolvency-pull.mjs` | `data/insolvency.json` | cases (liquidation, administration, CVA, receivership) and their dates, for firms in an insolvency status; not the practitioners |
+| `tools/officers-pull.mjs` | `data/officers.json` | each active firm's officers: name, role, appointed, resigned. No dates of birth, nationality, occupation, addresses or officer ids |
+| `tools/accounts-api.mjs` | `data/accounts.json` (+ `accounts-api.json`, checked) | the two latest electronically filed accounts of firms the bulk files didn't give us; years we already have are never replaced |
+
+They share `tools/ch-api.mjs` (one queue per key, 0.5 s apart, pausing when the main API says fewer than 60 requests are left in its window, retrying 429s, 5xx and 403s). The first fill of every site is about 400,000 requests (officers are most of it): at a key's ~100 a minute, HaulageData alone is about 18 hours. Run that while the repo is public (Actions minutes are free for public repos); on GitHub Free's 2,000 minutes a month a private repo can't afford it.
+
+**Switches.** The nightly charges read and the weekly website crawl only run on schedule when the repository variables `CHARGES_NIGHTLY` and `WEB_CRAWL` are `on` (Settings > Secrets and variables > Actions > Variables); a run started by hand always runs. Officers are re-read after `OFFICERS_DAYS` (default 120).
+
+**On the pages.** Firm pages show "Who runs <firm>" (current officers with roles and how long they've served, past officers folded away), creditors, retained profits and a profit and loss table when the accounts include one, director changes in the timeline, and a directors FAQ. Market moves has new directors, directors leaving (counted, not named) and insolvencies. Firms in insolvency aren't listed in the directory, so their insolvency card (built for both page types) shows only if that changes.
+
 ## Size and Cloudflare's file limit
 
 Cloudflare Workers allow 20,000 files per site on the free plan and 100,000 on the paid plan. If a site has more live firms than fit, the build gives static pages to the best-documented firms. The rest open in one data-driven firm page (`/firm/?n=…`), and the build log says how many. The default budget is 19,500 files. Set `fileCap` in a site's config, or the `FILE_CAP` environment variable in Workers Builds, to `99000` on the paid plan.
