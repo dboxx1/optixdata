@@ -1,0 +1,94 @@
+// Loads a site's config and fills in everything it doesn't set: the wording tokens the engine uses (⟪key⟫ in
+// engine/site.mjs, engine/badge.mjs and engine/src/*.js), built from a few nouns in the config, plus defaults.
+// A config can override any token in `t`.
+import { pathToFileURL } from 'node:url';
+
+const q = s => `\u201C${s}\u201D`;
+const orList = a => a.length < 2 ? (a[0] || '') : a.slice(0, -1).join(', ') + ' or ' + a[a.length - 1];
+const andList = a => a.length < 2 ? (a[0] || '') : a.slice(0, -1).join(', ') + ' and ' + a[a.length - 1];
+const cap = s => s.charAt(0).toUpperCase() + s.slice(1);
+const article = s => (/^[aeiou]/i.test(s) && !/^(uk|uni|eu)/i.test(s) ? 'an ' : 'a ') + s;
+
+// the default wording, from the config's nouns. Every sentence here has to read right for any industry,
+// so anything specific (who regulates it, what to ask a firm) comes from the config's own `check` and `about`.
+export function defaultTerms(c) {
+  const w = c.words, sicTxt = c.match.sic.map(s => `${(c.sic[s] || s).toLowerCase()} (SIC code ${s})`);
+  const sicShort = c.match.sic.map(s => (c.sic[s] || s).toLowerCase());
+  const names = c.match.nameWords.map(q);
+  const accNames = Object.values(c.accn).map(a => a.replace(/ (member|cards|certified|registered|licence|approved)$/i, ''));
+  const accShort = orList([...accNames.slice(0, 6), 'similar'].length > 7 ? [...accNames.slice(0, 6), 'similar'] : [...accNames, 'similar']);
+  const reg0 = (c.reg.England || Object.values(c.reg)[0]);
+  const t = {
+    name: c.name, NAMEUP: c.name.toUpperCase(), slug: c.slug, bot: c.name + 'Bot', optix: c.optix,
+    firm: w.firm, firms: w.firms, Firm: cap(w.firm), Firms: cap(w.firms), a_firm: article(w.firm),
+    pro: w.pro, pros: w.pros, Pros: cap(w.pros), a_pro: article(w.pro),
+    sector: w.sector, Sector: w.Sector || cap(w.sector), sectorslug: c.slug.replace(/data$/, '') || 'market', firmsslug: w.firms.replace(/[^a-z0-9]+/gi, '-').toLowerCase(),
+    townslug: w.townslug,
+    monoSkip_re: w.skip.map(x => cap(x)).join('|'), skip_re: w.skip.join('|'),
+    optixTag: c.optixTag, optixCardH: c.optixCard[0], optixCardP: c.optixCard[1], optixFirmP: c.optixCard[2], optixAbout: c.optixCard[3],
+    soonData: c.soon,
+    inclShort: `companies that list their business as ${orList(sicShort)}, and firms with ${orList(names)} in their name`,
+    inclHome: `lists its business as ${orList(sicTxt)} or has ${orList(names)} in its name`,
+    inclDataset: `companies giving ${orList(sicTxt.map(s => s.replace(/^(.*) \(SIC code (\d+)\)$/, 'SIC code $2 ($1)')))}, and companies and LLPs with ${orList(names)} in their name.`,
+    aboutSic: `Companies that list their business as ${orList(sicTxt)}`,
+    aboutName: `Companies with ${orList(names)} in their name, whatever code they file`,
+    whySic: `It lists its business with Companies House as ${orList(sicTxt)}.`,
+    whyName: `Its name refers to ${w.nameRefers}.`,
+    whyLLP: `LLPs don\u2019t file a business code, so it is listed here because its name refers to ${w.nameRefers}.`,
+    regFor: `Registered for ${sicShort[0]}`,
+    accCardP: `Firms whose own websites name ${accShort}.`,
+    accRegions: accShort.replace(/ or similar$/, ' or similar'),
+    accData: `(${accNames.join(', ')})`,
+    accAbout: `(${andList(accNames)})`,
+    webAdj: `% of confirmed ${w.sector} websites`,
+    brandInsight: `% of firms set up before 2000 have ${q(c.nameGroups[0][0].toLowerCase())} in their name; {now}% of firms set up since 2023 do. Names with none of ${orList(c.nameGroups.map(g => q(g[0].toLowerCase())))} (listed by their business code): `,
+    townsH: `The biggest ${w.sector} towns`,
+    qaServices: `What services does`,
+    workKinds: `the most kinds of ${w.work}`,
+    serviceKinds: `Kinds of ${w.work} named in menus and headings`,
+    crawlKinds: `the kinds of ${w.work} its menus name`,
+    borrowEg: c.borrowEg || 'an asset finance company for vehicles and equipment, or a landlord for premises or a rent deposit',
+    gapMiss: `${cap(w.firms)} that file a general business code and don\u2019t say ${orList(names)} in their name are missed.`,
+    aboutGaps: `Sole traders and partnerships aren\u2019t on Companies House, and ${w.firms} that file a general business code without ${orList(names)} in their name are missed.${c.about.gapFix ? ' ' + c.about.gapFix : ''}`,
+    // checking a firm: the config's own wording, with {reg} {regUrl} {regLong} filled from the firm's nation
+    chkLead: c.check.lead,
+    chkAsk: c.check.ask,
+    chkAskJs: c.check.ask.replace(/rel="noopener">/g, 'rel="noopener" target="_blank">'),
+    chkNote: c.check.note || '',
+    homeCheck: c.check.home,
+    tipsFirm: c.check.tips.map(x => `<li>${x}</li>`).join(''),
+    tipsTown: c.check.tips.slice(0, 3).map(x => `<li>${x}</li>`).join(''),
+    tipsJs: c.check.tips.slice(0, 3).map(x => `<li>${x.replace(/rel="noopener">/g, 'rel="noopener" target="_blank">')}</li>`).join(''),
+    qaCheckA: c.check.qa,
+    aboutLimits: c.about.limits,
+    aboutDesc: ', what the six checks mean and what the register doesn\u2019t show.',
+    calcMenu: 'Cost calculator', calcCardH: 'What it costs', calcCardP: '', calcTile: '', qaCostQ: '', qaCostA: '',
+    monoLetter: c.name[0].toUpperCase(), color: c.color,
+    dirTitle: `${cap(w.firm)} directory`, indexTitle: `UK ${w.Sector || cap(w.sector)} Market Index`, areaFirms: w.firms,
+  };
+  void reg0;
+  return t;
+}
+
+const jsEsc = v => String(v).replace(/\\/g, '\\\\').replace(/'/g, "\\'").replace(/"/g, '\\"').replace(/`/g, '\\`').replace(/\$\{/g, '\\${').replace(/\n/g, '\\n');
+export const fill = (src, t, where = 'engine') => src.replace(/⟪(\w+)⟫/g, (m, k) => {
+  if (!(k in t) || t[k] == null) throw new Error(`${where}: no wording for token ${k}`);
+  return k.endsWith('_re') ? t[k] : jsEsc(t[k]);
+});
+
+export async function loadSite(file) {
+  const c = (await import(pathToFileURL(file).href)).default;
+  for (const k of ['id', 'name', 'slug', 'url', 'email', 'optix', 'optixUrl', 'match', 'reg', 'accn', 'areas', 'nameRe', 'nameGroups'])
+    if (c[k] == null) throw new Error(`${file}: missing ${k}`);
+  const site = {
+    card: null, keyAcc: null, calc: null, naics: null, css: '', sic: {}, pageCap: 18000,
+    notFirm: /\b(ASSOCIATION|SOCIETY|BENEVOLENT|SOFTWARE|INDEMNITY|INSURANCE|FUND|CHARITY|CLUB|FEDERATION|INSTITUTE)\b/i,
+    notBody: /\b(CONFEDERATION|FEDERATION|TRADE ASSOCIATION)\b/i,
+    ...c,
+  };
+  site.t = {...(c.words ? defaultTerms(site) : {}), ...(c.t || {})};
+  const REG = site.reg;
+  site.fillReg = (s, nation) => { const r = REG[nation] || REG.England; return String(s).replace(/\{reg\}/g, r[0]).replace(/\{regUrl\}/g, r[1]).replace(/\{regLong\}/g, r[2]); };
+  site.fillJs = s => fill(s, site.t, 'client script');
+  return site;
+}

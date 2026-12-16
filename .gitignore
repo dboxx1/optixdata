@@ -1,0 +1,6 @@
+node_modules/
+engine/.gen/
+sites/*/dist/
+sites/*/preview/
+part/
+parts/
