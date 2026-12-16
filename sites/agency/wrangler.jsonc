@@ -1,0 +1,14 @@
+// Cloudflare Worker that serves this site's built static pages (sites/agency/dist/).
+// Workers Builds (connect the optixdata repo, root directory /):
+//   build command:   npm ci && node build.mjs --site agency
+//   deploy command:  npx wrangler deploy --config sites/agency/wrangler.jsonc
+//   build watch paths: sites/agency/*, engine/*, build.mjs, package.json
+{
+  "name": "recruiterdata",
+  "compatibility_date": "2026-12-01",
+  "assets": {
+    "directory": "./dist",
+    "html_handling": "auto-trailing-slash",
+    "not_found_handling": "404-page"
+  }
+}

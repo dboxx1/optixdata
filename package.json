@@ -1,13 +1,18 @@
 {
-  "name": "scaffolddata",
+  "name": "optixdata",
   "private": true,
   "type": "module",
   "scripts": {
     "build": "node build.mjs",
-    "preview": "node build.mjs --preview",
-    "pull": "node tools/ch-pull.mjs"
+    "pull": "node tools/ch-pull.mjs",
+    "test:pull": "node test/ch-sample.mjs",
+    "test:parity": "test/parity.sh"
   },
   "dependencies": {
     "csv-parse": "^7.0.3"
+  },
+  "description": "UK industry directories built from Companies House data, one shared engine, one site per Optix industry",
+  "engines": {
+    "node": ">=20"
   }
 }

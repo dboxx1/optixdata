@@ -1,4 +1,5 @@
-// Reads each scaffolding firm's register of charges (secured borrowing) from the Companies House public API.
+// Reads each firm's register of charges (secured borrowing) from the Companies House public API, site by site
+// (every site, or the ones named with --site), stopping after CHARGES_MINUTES (default 45) so the nightly job ends on time.
 // Needs a free API key from https://developer.company-information.service.gov.uk/ in CH_API_KEY; without one it does nothing.
 //
 // Kept for each charge: date created, date satisfied, status, the kind of charge and who holds it.
@@ -14,17 +15,16 @@
 
 import fs from 'node:fs';
 import path from 'node:path';
+import { sites, readJson } from './sites.mjs';
 
 const KEY = process.env.CH_API_KEY;
 if (!KEY) { console.error('charges: no CH_API_KEY, skipping'); process.exit(0); }
 const args = process.argv.slice(2);
 const MAX = +(args[args.indexOf('--max') + 1] || 0) || Infinity;
-const OUT = 'data', FILE = path.join(OUT, 'charges.json');
+const DEADLINE = Date.now() + (+process.env.CHARGES_MINUTES || 45) * 60000;
 const log = (...a) => console.error(new Date().toISOString().slice(11, 19), ...a);
 const TODAY = new Date().toISOString().slice(0, 10);
 
-const firms = JSON.parse(fs.readFileSync(path.join(OUT, 'firms.json'), 'utf8'));
-const have = fs.existsSync(FILE) ? JSON.parse(fs.readFileSync(FILE, 'utf8')) : {};
 
 // organisations only: a holder without one of these words is treated as a private person and not named
 const ORG = /\b(bank|banking|plc|p\.l\.c|limited|ltd|llp|l\.l\.p|lp|finance|financial|capital|funding|lending|lender|credit|council|building society|society|group|holdings?|partners|securities|leasing|investments?|fund|corporation|company|co\b|n\.?a\.?|ag|s\.?a\.?|gmbh|inc|b\.?v\.?|association|authority|university|college|church|hmrc|commissioners|secretary of state|lloyds|barclays|natwest|hsbc|santander|investec|allica|nucleus|coutts|handelsbanken|oaknorth|shawbrook|aldermore|cynergy|metro|tsb|clydesdale|yorkshire|virgin|close brothers|ultimate|iwoca|funding circle|svb|rbs|royal bank|ulster|danske|aib|bank of ireland|bank of scotland)\b/i;
@@ -56,17 +56,24 @@ async function get(url) {
   throw new Error('too many retries: ' + url);
 }
 
+const read = {}; // firms read this run, shared between sites (a firm can be in more than one)
+for (const S of (await sites(args)).filter(S => fs.existsSync(path.join(S.data, 'firms.json')))) {
+const FILE = path.join(S.data, 'charges.json');
+const firms = readJson(path.join(S.data, 'firms.json'), []);
+const have = readJson(FILE, {});
 // due: count changed or never read first, then the oldest reads (about a quarter of the rest each run is plenty weekly)
 const want = firms.filter(f => (f.chT || f.charges) > 0);
 const changed = want.filter(f => !have[f.n] || have[f.n].t !== (f.chT ?? have[f.n].t));
 const stale = want.filter(f => !changed.includes(f)).sort((a, z) => have[a.n].at.localeCompare(have[z.n].at)).slice(0, Math.ceil(want.length / 12));
 const due = [...changed, ...stale].slice(0, MAX);
-log(want.length, 'firms with charges;', changed.length, 'new or changed;', due.length, 'to read');
+log(S.id + ':', want.length, 'firms with charges;', changed.length, 'new or changed;', due.length, 'to read');
 
 const save = () => fs.writeFileSync(FILE, '{\n' + Object.keys(have).sort().map(k => JSON.stringify(k) + ':' + JSON.stringify(have[k])).join(',\n') + '\n}\n');
 let done = 0;
 try {
 for (const f of due) {
+  if (Date.now() > DEADLINE) { log('time is up: the rest wait for the next run'); break; }
+  if (read[f.n]) { have[f.n] = read[f.n]; continue; }
   const items = [];
   let total = 0;
   for (let start = 0; start < 1000; start += 100) {
@@ -82,7 +89,9 @@ for (const f of due) {
     c: items.map(c => [c.created_on || null, c.satisfied_on || null, ST[c.status] || 'o', kindOf(c), (c.persons_entitled || []).map(p => holder(p.name))])
       .sort((a, z) => (z[0] || '').localeCompare(a[0] || '')),
   };
+  read[f.n] = have[f.n];
   if (++done % 100 === 0) { log(done, 'read'); save(); }
 }
 } finally { save(); } // keep what was read even if the run stops early
-log('done:', done, 'firms read,', Object.keys(have).length, 'on file');
+log(S.id + ': done,', done, 'firms read,', Object.keys(have).length, 'on file');
+}

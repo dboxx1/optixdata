@@ -1,0 +1,67 @@
+name: Companies House data
+
+# Every night, for every site at once: picks up a new company file when Companies House publishes one (monthly),
+# refreshes owners (people with significant control) once a week, logs what changed, reads newly filed accounts and
+# registers of charges, and saves this month's Index figures. One download feeds all the sites.
+# Run it by hand from the Actions tab; tick "force" to re-download both files. The first run downloads the full
+# company file (about 500 MB) and the owners file, so allow up to two hours.
+on:
+  schedule:
+    - cron: '23 3 * * *'
+  workflow_dispatch:
+    inputs:
+      force:
+        description: Download both files again even if nothing is new
+        type: boolean
+        default: false
+      sites:
+        description: Only these sites, comma-separated (blank for all)
+        default: ''
+
+permissions:
+  contents: write
+
+concurrency:
+  group: data
+  cancel-in-progress: false
+
+jobs:
+  pull:
+    runs-on: ubuntu-latest
+    timeout-minutes: 240
+    env:
+      SITES: ${{ inputs.sites }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Free disk space
+        run: sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc || true
+      - name: Pull every site's firms from Companies House
+        run: node tools/ch-pull.mjs
+        env:
+          FORCE: ${{ inputs.force && '1' || '' }}
+      - name: New accounts filed since the last run
+        continue-on-error: true
+        run: node tools/accounts-pull.mjs --daily
+      - name: Registers of charges (secured borrowing), needs the CH_API_KEY secret
+        continue-on-error: true
+        run: node tools/charges-pull.mjs
+        env:
+          CH_API_KEY: ${{ secrets.CH_API_KEY }}
+          CHARGES_MINUTES: '60'
+      - name: This month's Index figures for each site
+        continue-on-error: true
+        run: for s in $(node -e "import('./tools/sites.mjs').then(m => console.log((process.env.SITES ? process.env.SITES.split(',') : m.siteIds()).join(' ')))"); do node build.mjs --site "$s" --snapshot; done
+      - name: Commit if anything changed
+        run: |
+          git config user.name "OptixData bot"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add sites/*/data
+          if git diff --cached --quiet; then echo "No changes"; exit 0; fi
+          git commit -m "Data: Companies House $(date -u +%F)"
+          git pull --rebase origin main
+          git push

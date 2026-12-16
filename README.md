@@ -1,0 +1,66 @@
+# OptixData
+
+Ten UK industry directories, one for each Optix brand that doesn't have one yet. They're built the same way as ScaffoldData and SolicitorData: firms come from the free Companies House bulk files, plus owners, filed accounts, charges and each firm's own website. They all run on **one shared engine and one data pipeline**.
+
+| Site | Folder | Optix brand | Who's in (from Companies House) | Who to check a firm with |
+|---|---|---|---|---|
+| CareData | `sites/care` | CareOptix | SIC 87900, 87200; names with *children's home*, *residential care* or *care home* | Ofsted / CIW / Care Inspectorate / RQIA |
+| HaulageData | `sites/fleet` | FleetOptix | SIC 49410, 49420; names with *haulage*, *haulier*, *road transport* | Operator licence register (Traffic Commissioners) |
+| BuilderData | `sites/build` | BuildOptix | SIC 41201; names with *builders* or *building contractors* | FMB, CHAS, SafeContractor, Constructionline |
+| WasteData | `sites/waste` | WasteOptix | SIC 38110–38320, 39000; names with *waste*, *recycling* or *skips* | EA / NRW / SEPA / NIEA waste carrier registers |
+| RecruiterData | `sites/agency` | AgencyOptix | SIC 78200; names with *recruitment*, *staffing*, *personnel* or *resourcing* | Gangmaster licence register (Fair Work Agency), REC, APSCo |
+| CleaningData | `sites/clean` | CleanOptix | SIC 81210–81299; names with *cleaning* or *cleaners* (not dry cleaners) | BICSc, CSSA |
+| FacilitiesData | `sites/facility` | FacilityOptix | SIC 81100; names with *facilities management* or *FM services* | IWFM, CHAS, Gas Safe |
+| FireSafetyData | `sites/fire` | FireOptix | No SIC code of its own: names with *fire protection*, *fire safety*, *fire alarms* and similar | BAFE, FIRAS, LPCB, NSI, SSAIB |
+| LettingsData | `sites/property` | PropertyOptix | SIC 68310; names with *lettings* or *estate agents* (not residents' management companies) | Redress schemes, Rent Smart Wales, Scottish Letting Agent Register |
+| SecurityData | `sites/secure` | SecureOptix | SIC 80100; names with *security services*, *guarding* or *door supervisors* (not cyber security) | SIA approved contractors and licence holders |
+
+The names and `.co.uk` domains are working names. **I haven't checked whether the domains are free.** Change any of them in the site's `site.config.mjs` (`name`, `slug`, `url`, `email`).
+
+## How it works
+
+- **`engine/`**: the site builder. It started as ScaffoldData's `build.mjs` (ported from SolicitorData), so every section is here: directory, firm pages, towns, regions, rankings, consolidation, borrowing, market moves, the monthly Market Index, datasets, Data Explorer, API & MCP, badges and the dashboard. Industry wording is held in `⟪tokens⟫`, and everything specific to an industry comes from the site's config.
+- **`sites/<id>/site.config.mjs`**: one file per industry. It sets who's in (SIC codes and name rules), the wording (nouns, which regulator to check with, tips, about-page limits), accreditations and services the crawler looks for, brand colour and the Optix call to action. Every site has its own `data/` and `wrangler.jsonc`.
+- **`build.mjs`**: fills the engine's tokens with one site's wording and builds it. `node build.mjs --site care` writes `sites/care/dist/`. Add `--preview` for a claude.ai preview build, or `--snapshot` to save the month's Index figures. With no data yet, it writes a holding page so deploys don't fail.
+- **`tools/ch-pull.mjs`**: **one** pass over the Companies House company file (about 500 MB) and the owners file sorts every company into every site it belongs to. A company can be in more than one site. The accounts pull also reads each file once for all sites, and the charges pull shares reads between sites.
+
+ScaffoldData and SolicitorData stay in their own repos for now. `test/scaffold.config.mjs` describes ScaffoldData as an engine config, and `test/parity.sh` proves the engine builds ScaffoldData exactly as its own repo does. The only differences are the engine fixes listed in the commit log.
+
+## First run
+
+1. **Add the `CH_API_KEY` secret** (Settings → Secrets → Actions). It's the same free Companies House API key ScaffoldData uses, for registers of charges. Without it the charges step is skipped.
+2. **Run "Companies House data"** from the Actions tab. The first run downloads both bulk files and fills every `sites/*/data/`, so allow up to two hours. After that it runs nightly at 03:23.
+3. Optionally run **"Accounts backfill"** to read the last 36 months of filed accounts, and **"Firm websites"** to find each firm's site. The websites job runs weekly on Sundays anyway.
+4. **Deploy each site on Cloudflare** (Optix account → Workers → Create → Import a repository → `dboxx1/optixdata`), one Worker per site:
+   - Build command: `npm ci && node build.mjs --site care`
+   - Deploy command: `npx wrangler deploy --config sites/care/wrangler.jsonc`
+   - Build watch paths: `sites/care/*`, `engine/*`, `build.mjs`, `package.json`
+
+   Then add the custom domain.
+
+## Size and Cloudflare's file limit
+
+Cloudflare Workers allow 20,000 files per site on the free plan and 100,000 on the paid plan. If a site has more live firms than fit, the build gives static pages to the best-documented firms. The rest open in one data-driven firm page (`/firm/?n=…`), and the build log says how many. The default budget is 19,500 files. Set `fileCap` in a site's config, or the `FILE_CAP` environment variable in Workers Builds, to `99000` on the paid plan.
+
+The first pull logs each site's firm count and warns if a `firms.json` gets near GitHub's 100 MB file limit. Builders, letting agents and recruiters are the big ones. BuilderData starts with commercial contractors only (41201): adding domestic builders (41202) would multiply its size, so check the first counts before widening it.
+
+## Day to day
+
+```
+npm ci
+node tools/ch-pull.mjs --site care               # pull one site (downloads the bulk files)
+node build.mjs --site care                       # build sites/care/dist
+node build.mjs --site care --preview             # build sites/care/preview (under 512 files)
+node tools/web-crawl.mjs --site care --firm 01234567   # try the website finder on one firm
+node test/ch-sample.mjs                          # check who each site keeps, on sample companies
+test/parity.sh ../scaffolddata                   # check the engine still builds ScaffoldData exactly
+```
+
+**Adding an industry:** copy a folder in `sites/`, edit its `site.config.mjs` and `wrangler.jsonc`, and run the Companies House job. RetailOptix is in Optix Group's product list but has no marketing site yet, so it isn't here.
+
+## What's not done yet
+
+- **Calculators.** ScaffoldData's scaffold hire calculator is in the engine (`calc` in a config), but the new sites have none yet, so their calculator pages and links are switched off.
+- **Regulator data.** Each site says who to check a firm with and links to the register, but doesn't yet pull it. The obvious next datasets are Ofsted's and CQC's provider lists (care), operator licences (haulage), waste carrier registers (waste), the gangmaster licence register (agency), the SIA's approved contractors (security), and Rent Smart Wales and the Scottish Letting Agent Register (lettings). Each config's `check.note` says which one.
+- **Blog, paid reports and pricing pages** (SolicitorData's) aren't in the engine.
+- **Design.** Each site uses ScaffoldData's design, with its Optix brand colour on the icon.

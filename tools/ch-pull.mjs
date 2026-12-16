@@ -1,18 +1,22 @@
-// Pulls UK scaffolding firms out of the free Companies House bulk files.
+// Pulls every site's firms out of the free Companies House bulk files in one pass.
 //
-// Companies: the monthly "Basic Company Data" file. A firm is kept when
-//   - it gives SIC code 43991 (Scaffold erection), or
-//   - its name says SCAFFOLD, SCAFFOLDS, SCAFFOLDING or SCAFFOLDER(S), or
-//   - it is an LLP (LLPs cannot file SIC codes) whose name says the same.
+// Companies: the monthly "Basic Company Data" file (about 5.5 million companies). Each site's config says who it keeps
+// (match in sites/<id>/site.config.mjs):
+//   - companies giving one of its SIC codes, or
+//   - companies whose name matches its name pattern (if match.nameSic is set, only when the company's codes include
+//     one of those, or it gives none), unless the name matches match.not, or
+//   - LLPs (which can't file SIC codes) whose name matches.
+// A company can be in more than one site.
 // Owners: the "People with significant control" snapshot, cut down to those firms, current and ceased (for history).
 //   Kept: kind, name, nature of control, date notified, date ceased. Not kept: dates of birth, nationality, addresses.
 // Charges: how many secured charges each firm has registered, outstanding and satisfied (details: tools/charges-pull.mjs).
-// Changes: each pull is compared with the last one and the differences are added to data/events.json.
+// Changes: each pull is compared with the last one and the differences are added to the site's data/events.json.
 //
-// Writes data/firms.json, data/psc.json and data/source.json.
+// Writes sites/<id>/data/firms.json, psc.json and source.json for each site.
 //
-//   node tools/ch-pull.mjs                 download whatever is new
-//   node tools/ch-pull.mjs --force         download both files again
+//   node tools/ch-pull.mjs                         download whatever is new, for every site
+//   node tools/ch-pull.mjs --site care,fire        only these sites
+//   node tools/ch-pull.mjs --force                 download both files again
 //   node tools/ch-pull.mjs --companies f.csv --psc f.jsonl   use local files (testing)
 
 import fs from 'node:fs';
@@ -21,15 +25,15 @@ import path from 'node:path';
 import readline from 'node:readline';
 import { spawn, execFileSync } from 'node:child_process';
 import { parse } from 'csv-parse';
+import { sites, writeList, writeMap, readJson } from './sites.mjs';
 
 const BASE = 'https://download.companieshouse.gov.uk/';
 const args = process.argv.slice(2);
 const opt = k => { const i = args.indexOf(k); return i >= 0 ? args[i + 1] : null; };
 const FORCE = args.includes('--force') || process.env.FORCE === '1';
 const LOCAL_CO = opt('--companies'), LOCAL_PSC = opt('--psc');
-const OUT = 'data';
-const SRC_FILE = path.join(OUT, 'source.json');
-const src = fs.existsSync(SRC_FILE) ? JSON.parse(fs.readFileSync(SRC_FILE, 'utf8')) : {};
+const SITES = await sites(args);
+for (const S of SITES) { fs.mkdirSync(S.data, {recursive: true}); S.src = readJson(path.join(S.data, 'source.json'), {}); S.firms = readJson(path.join(S.data, 'firms.json'), null); S.events = []; }
 const TMP = fs.mkdtempSync(path.join(os.tmpdir(), 'ch-'));
 const log = (...a) => console.log(new Date().toISOString().slice(11, 19), ...a);
 
@@ -61,17 +65,19 @@ function open(file) {
 const iso = d => { const m = /^(\d{2})\/(\d{2})\/(\d{4})$/.exec(d || ''); return m ? `${m[3]}-${m[2]}-${m[1]}` : null; };
 const clean = s => (s || '').replace(/\s+/g, ' ').trim();
 const LLP = 'Limited Liability Partnership';
-const NAME_SCAF = /\bSCAFFOLD(S|ING|ERS?)?\b/;
 
-function why(name, cat, sics) {
-  if (sics.includes('43991')) return 'sic';
-  if (NAME_SCAF.test(name)) return cat === LLP ? 'llp-name' : 'name';
-  return null;
+// why a company is in a site (sic, name or llp-name), or null if it isn't
+function why(m, name, cat, sics) {
+  if (sics.some(s => m.sic.includes(s))) return 'sic';
+  if (!m.name.test(name) || (m.not && m.not.test(name))) return null;
+  if (cat === LLP) return 'llp-name';
+  if (m.nameSic && sics.length && !sics.some(s => m.nameSic.includes(s))) return null;
+  return 'name';
 }
 
 async function companies(file) {
   const parser = open(file).pipe(parse({ columns: h => h.map(c => c.trim()), relax_column_count: true, relax_quotes: true, bom: true }));
-  const firms = [];
+  const lists = Object.fromEntries(SITES.map(S => [S.id, []]));
   let rows = 0, checked = false;
   for await (const r of parser) {
     if (!checked) {
@@ -80,21 +86,21 @@ async function companies(file) {
       if (miss.length) throw new Error('bulk file is missing columns: ' + miss.join(', '));
       checked = true;
     }
-    if (++rows % 1e6 === 0) log(rows / 1e6 + 'm rows,', firms.length, 'firms');
+    if (++rows % 1e6 === 0) log(rows / 1e6 + 'm rows,', SITES.map(S => `${S.id} ${lists[S.id].length}`).join(', '));
     const name = clean(r.CompanyName).toUpperCase();
     const cat = clean(r.CompanyCategory);
     const sics = [1, 2, 3, 4].map(i => clean(r['SICCode.SicText_' + i]).match(/^(\d{5})\b/)?.[1]).filter(Boolean);
-    const w = why(name, cat, sics);
-    if (!w) continue;
+    const hits = SITES.map(S => [S, why(S.cfg.match, name, cat, sics)]).filter(([, w]) => w);
+    if (!hits.length) continue;
     const prev = [];
     for (let i = 1; i <= 10; i++) {
       const pn = clean(r[`PreviousName_${i}.CompanyName`]);
       if (pn) prev.push({ name: pn, until: iso(clean(r[`PreviousName_${i}.CONDATE`])) });
     }
-    firms.push({
+    const rec = {
       n: clean(r.CompanyNumber),
       name: clean(r.CompanyName),
-      why: w,
+      why: null,
       cat,
       st: clean(r.CompanyStatus),
       inc: iso(clean(r.IncorporationDate)),
@@ -107,10 +113,12 @@ async function companies(file) {
       chT: +clean(r['Mortgages.NumMortCharges']) || 0,
       chS: (+clean(r['Mortgages.NumMortSatisfied']) || 0) + (+clean(r['Mortgages.NumMortPartSatisfied']) || 0),
       ...(prev.length ? { prev } : {}),
-    });
+    };
+    for (const [S, w] of hits) lists[S.id].push({...rec, why: w});
   }
-  log(rows, 'rows read,', firms.length, 'scaffolding firms kept');
-  return firms.sort((a, b) => a.n.localeCompare(b.n));
+  log(rows, 'rows read; kept', SITES.map(S => `${S.id} ${lists[S.id].length}`).join(', '));
+  for (const k in lists) lists[k].sort((a, b) => a.n.localeCompare(b.n));
+  return lists;
 }
 
 async function owners(file, numbers) {
@@ -143,7 +151,7 @@ async function owners(file, numbers) {
 // ---------- change log ----------
 // one event per change: {d: date seen, n: company number, t: type, a: before, b: after}
 const TODAY = new Date().toISOString().slice(0, 10);
-const EVENTS = [];
+let EVENTS = [];
 const ev = (n, t, a, b) => EVENTS.push(Object.fromEntries(Object.entries({d: TODAY, n, t, a, b}).filter(([, v]) => v !== undefined && v !== null && v !== '')));
 function diffFirms(prev, next) {
   const P = new Map(prev.map(f => [f.n, f]));
@@ -175,41 +183,43 @@ function diffOwners(prev, next) {
   }
 }
 
-// one record per line, so git diffs stay readable
-const writeList = (file, list) => fs.writeFileSync(file, '[\n' + list.map(x => JSON.stringify(x)).join(',\n') + '\n]\n');
-const writeMap = (file, map) => fs.writeFileSync(file, '{\n' + Object.keys(map).sort().map(k => JSON.stringify(k) + ':' + JSON.stringify(map[k])).join(',\n') + '\n}\n');
-
-fs.mkdirSync(OUT, { recursive: true });
-const next = { ...src };
-let firms = fs.existsSync(path.join(OUT, 'firms.json')) ? JSON.parse(fs.readFileSync(path.join(OUT, 'firms.json'), 'utf8')) : null;
-let coChanged = false;
 
 const coFile = LOCAL_CO ? path.basename(LOCAL_CO) : await latest('en_output.html', /BasicCompanyDataAsOneFile-\d{4}-\d{2}-\d{2}\.zip/g);
-if (FORCE || LOCAL_CO || coFile !== src.companies || !firms) {
-  const fresh = await companies(LOCAL_CO || download(coFile));
-  if (firms && fresh.length < firms.length * 0.5) throw new Error(`only ${fresh.length} firms, down from ${firms.length}: not saving`);
-  if (firms) diffFirms(firms, fresh);
-  firms = fresh;
-  writeList(path.join(OUT, 'firms.json'), firms);
-  Object.assign(next, { companies: coFile, companiesPulled: new Date().toISOString(), firms: firms.length });
-  coChanged = true;
+const coDue = SITES.filter(S => FORCE || LOCAL_CO || coFile !== S.src.companies || !S.firms);
+if (coDue.length) {
+  const lists = await companies(LOCAL_CO || download(coFile));
+  for (const S of coDue) {
+    const fresh = lists[S.id];
+    if (S.firms && fresh.length < S.firms.length * 0.5) { log(`${S.id}: only ${fresh.length} firms, down from ${S.firms.length}: not saving`); continue; }
+    EVENTS = S.events; if (S.firms) diffFirms(S.firms, fresh);
+    S.firms = fresh; S.coChanged = true;
+    writeList(path.join(S.data, 'firms.json'), fresh);
+    Object.assign(S.src, { companies: coFile, companiesPulled: new Date().toISOString(), firms: fresh.length });
+    const mb = fs.statSync(path.join(S.data, 'firms.json')).size / 1e6;
+    if (mb > 80) log(`warning: ${S.id}/data/firms.json is ${mb.toFixed(0)} MB, close to GitHub's 100 MB file limit: narrow its match rules`);
+  }
 } else log('companies file unchanged:', coFile);
 
-const age = src.pscPulled ? (Date.now() - Date.parse(src.pscPulled)) / 864e5 : Infinity;
-if (FORCE || LOCAL_PSC || coChanged || age > 6.5) {
+const pscDue = SITES.filter(S => S.firms && (FORCE || LOCAL_PSC || S.coChanged || !S.src.pscPulled || (Date.now() - Date.parse(S.src.pscPulled)) / 864e5 > 6.5));
+if (pscDue.length) {
   const pscFile = LOCAL_PSC ? path.basename(LOCAL_PSC) : await latest('en_pscdata.html', /persons-with-significant-control-snapshot-\d{4}-\d{2}-\d{2}\.zip/g);
-  const map = await owners(LOCAL_PSC || download(pscFile), firms.map(f => f.n));
-  if (fs.existsSync(path.join(OUT, 'psc.json'))) diffOwners(JSON.parse(fs.readFileSync(path.join(OUT, 'psc.json'), 'utf8')), map);
-  writeMap(path.join(OUT, 'psc.json'), map);
-  Object.assign(next, { psc: pscFile, pscPulled: new Date().toISOString(), firmsWithOwners: Object.keys(map).length });
-} else log('owners pulled', age.toFixed(1), 'days ago: skipping');
+  const map = await owners(LOCAL_PSC || download(pscFile), pscDue.flatMap(S => S.firms.map(f => f.n)));
+  for (const S of pscDue) {
+    const mine = Object.fromEntries(S.firms.filter(f => map[f.n]).map(f => [f.n, map[f.n]]));
+    const file = path.join(S.data, 'psc.json');
+    EVENTS = S.events; if (fs.existsSync(file)) diffOwners(JSON.parse(fs.readFileSync(file, 'utf8')), mine);
+    writeMap(file, mine);
+    Object.assign(S.src, { psc: pscFile, pscPulled: new Date().toISOString(), firmsWithOwners: Object.keys(mine).length });
+  }
+} else log('owners pulled in the last week for every site: skipping');
 
-if (EVENTS.length) {
-  const file = path.join(OUT, 'events.json');
-  const all = fs.existsSync(file) ? JSON.parse(fs.readFileSync(file, 'utf8')) : [];
-  writeList(file, [...all, ...EVENTS]);
-  log(EVENTS.length, 'changes logged');
+for (const S of SITES) {
+  if (S.events.length) {
+    const file = path.join(S.data, 'events.json');
+    writeList(file, [...readJson(file, []), ...S.events]);
+    log(S.id + ':', S.events.length, 'changes logged');
+  }
+  if (S.firms) fs.writeFileSync(path.join(S.data, 'source.json'), JSON.stringify(S.src, null, 2) + '\n');
 }
-fs.writeFileSync(SRC_FILE, JSON.stringify(next, null, 2) + '\n');
 fs.rmSync(TMP, { recursive: true, force: true });
-log('done', JSON.stringify(next));
+log('done', SITES.map(S => `${S.id}: ${S.firms ? S.firms.length : 0} firms`).join(', '));

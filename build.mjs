@@ -24,7 +24,8 @@ globalThis.__SITE__ = site;
 // no data yet (the first Companies House pull hasn't run): publish a holding page so the deploy still works
 const firmsFile = path.join(siteDir, 'data', 'firms.json');
 const empty = !fs.existsSync(firmsFile) || JSON.parse(fs.readFileSync(firmsFile, 'utf8')).length === 0;
-if (empty && !args.includes('--snapshot')) {
+if (empty && args.includes('--snapshot')) { console.log(`${site.id}: no data yet, no snapshot`); process.exit(0); }
+if (empty) {
   const out = path.join(siteDir, args.includes('--preview') ? 'preview' : 'dist');
   fs.rmSync(out, {recursive: true, force: true}); fs.mkdirSync(out, {recursive: true});
   const t = site.t;

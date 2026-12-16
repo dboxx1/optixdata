@@ -1,4 +1,6 @@
-// Reads the scaffolding firms' accounts from the free Companies House accounts bulk data (iXBRL files, no API key).
+// Reads every site's firms' accounts from the free Companies House accounts bulk data (iXBRL files, no API key).
+// Each file is downloaded once and read for all sites (or just the ones named with --site); each site gets its own
+// sites/<id>/data/accounts.json.
 // For each firm and each balance sheet date it keeps: average employees, net assets, turnover, profit, cash, current assets,
 // debtors (fees owed and work in progress), net current assets, fixed assets, where filed.
 // Paper and PDF accounts aren't in the bulk data, so some firms (often LLPs and larger firms) won't have figures.
@@ -13,14 +15,15 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
+import { sites, readJson } from './sites.mjs';
 
 const BASE = 'https://download.companieshouse.gov.uk/';
 const args = process.argv.slice(2);
 const opt = k => { const i = args.indexOf(k); return i >= 0 ? args[i + 1] : null; };
-const OUT = 'data', FILE = path.join(OUT, 'accounts.json'), SRC_FILE = path.join(OUT, 'source.json');
 const log = (...a) => console.error(new Date().toISOString().slice(11, 19), ...a);
-const firms = JSON.parse(fs.readFileSync(path.join(OUT, 'firms.json'), 'utf8'));
-const WANT = new Set(firms.map(f => f.n));
+const SITES = (await sites(args)).filter(S => fs.existsSync(path.join(S.data, 'firms.json')));
+for (const S of SITES) { S.nums = new Set(readJson(path.join(S.data, 'firms.json'), []).map(f => f.n)); S.file = path.join(S.data, 'accounts.json'); S.srcFile = path.join(S.data, 'source.json'); }
+const WANT = new Set(SITES.flatMap(S => [...S.nums]));
 
 // ---------- iXBRL ----------
 const TAG = {
@@ -66,7 +69,7 @@ const NAME = /([A-Z0-9]{8})_(\d{8})\.(?:x?html?|xml)$/i;
 function processZip(zip) {
   const list = execFileSync('unzip', ['-Z1', zip], {maxBuffer: 1 << 30}).toString().split('\n').filter(Boolean);
   const mine = list.filter(f => { const m = f.match(NAME); return m && WANT.has(m[1].toUpperCase()); });
-  log(path.basename(zip) + ':', list.length, 'accounts,', mine.length, 'from scaffolding firms');
+  log(path.basename(zip) + ':', list.length, 'accounts,', mine.length, 'from our firms');
   const res = {}, tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'acc-'));
   for (let i = 0; i < mine.length; i += 300) {
     const chunk = mine.slice(i, i + 300);
@@ -97,8 +100,10 @@ function download(href) {
 }
 // newer filings win for the same balance sheet date
 function merge(into, add) { for (const [n, byDate] of Object.entries(add)) for (const [d, r] of Object.entries(byDate)) (into[n] ||= {})[d] = {...((into[n] || {})[d] || {}), ...r}; return into; }
-const write = map => { const keys = Object.keys(map).sort(); fs.writeFileSync(FILE, '{\n' + keys.map(k => JSON.stringify(k) + ':' + JSON.stringify(Object.fromEntries(Object.entries(map[k]).sort()))).join(',\n') + '\n}\n'); log('wrote', keys.length, 'firms to', FILE); };
-const load = () => fs.existsSync(FILE) ? JSON.parse(fs.readFileSync(FILE, 'utf8')) : {};
+// one map for every site while reading; each site's file gets its own firms
+const write = map => { for (const S of SITES) { const keys = Object.keys(map).filter(k => S.nums.has(k)).sort(); fs.writeFileSync(S.file, '{\n' + keys.map(k => JSON.stringify(k) + ':' + JSON.stringify(Object.fromEntries(Object.entries(map[k]).sort()))).join(',\n') + (keys.length ? '\n' : '') + '}\n'); S.count = keys.length; log(S.id + ': wrote', keys.length, 'firms'); } };
+const load = () => SITES.reduce((m, S) => Object.assign(m, readJson(S.file, {})), {});
+const updateSrc = fn => { for (const S of SITES) { const src = readJson(S.srcFile, {}); fn(src, S); fs.writeFileSync(S.srcFile, JSON.stringify(src, null, 2) + '\n'); } };
 const MONTHS = ['January','February','March','April','May','June','July','August','September','October','November','December'];
 const monthKey = f => { const m = f.match(/([A-Za-z]+)(\d{4})\.zip$/); return m ? +m[2] * 12 + MONTHS.indexOf(m[1]) : 0; };
 
@@ -116,13 +121,13 @@ if (opt('--local')) {
   const map = load(); let parts = 0;
   for (const f of fs.readdirSync(opt('--merge'), {recursive: true})) if (String(f).endsWith('.json')) { merge(map, JSON.parse(fs.readFileSync(path.join(opt('--merge'), String(f)), 'utf8'))); parts++; }
   log('merged', parts, 'parts'); write(map);
-  const src = JSON.parse(fs.readFileSync(SRC_FILE, 'utf8')); src.accountsBackfill = new Date().toISOString(); src.firmsWithAccounts = Object.keys(map).length;
-  fs.writeFileSync(SRC_FILE, JSON.stringify(src, null, 2) + '\n');
+  updateSrc((src, S) => { src.accountsBackfill = new Date().toISOString(); src.firmsWithAccounts = S.count; });
 } else if (args.includes('--daily')) {
   // Companies House keeps about a week of daily files, and each monthly file for only a few days early in
   // the next month, so the nightly run takes whatever is listed and hasn't been read yet.
-  const src = JSON.parse(fs.readFileSync(SRC_FILE, 'utf8'));
-  const seen = new Set(src.accountsFiles || []);
+  // a file counts as read once every site has read it, so a new site picks up whatever is still listed
+  const seenBy = SITES.map(S => new Set(readJson(S.srcFile, {}).accountsFiles || []));
+  const seen = new Set([...(seenBy[0] || [])].filter(f => seenBy.every(x => x.has(f))));
   const daily = await links('en_accountsdata.html', /href="([^"]*Accounts_Bulk_Data-\d{4}-\d{2}-\d{2}\.zip)"/gi).catch(() => []);
   const monthly = await links('en_monthlyaccountsdata.html', /href="([^"]*Accounts_Monthly_Data-[A-Za-z]+\d{4}\.zip)"/gi).catch(() => []);
   const todo = [...monthly, ...daily].filter(f => !seen.has(path.basename(f)));
@@ -132,5 +137,5 @@ if (opt('--local')) {
     try { const zip = download(f); merge(map, processZip(zip)); fs.rmSync(zip, {force: true}); seen.add(path.basename(f)); }
     catch (e) { log('skipped', f, String(e).slice(0, 120)); }
   }
-  if (todo.length) { write(map); src.accountsFiles = [...seen].sort().slice(-400); src.firmsWithAccounts = Object.keys(map).length; fs.writeFileSync(SRC_FILE, JSON.stringify(src, null, 2) + '\n'); }
+  if (todo.length) { write(map); updateSrc((src, S) => { src.accountsFiles = [...new Set([...(src.accountsFiles || []), ...seen])].sort().slice(-400); src.firmsWithAccounts = S.count; }); }
 }

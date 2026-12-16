@@ -17,25 +17,26 @@ export function defaultTerms(c) {
   const names = c.match.nameWords.map(q);
   const accNames = Object.values(c.accn).map(a => a.replace(/ (member|cards|certified|registered|licence|approved)$/i, ''));
   const accShort = orList([...accNames.slice(0, 6), 'similar'].length > 7 ? [...accNames.slice(0, 6), 'similar'] : [...accNames, 'similar']);
-  const reg0 = (c.reg.England || Object.values(c.reg)[0]);
+  const noSic = !c.match.sic.length;
   const t = {
     name: c.name, NAMEUP: c.name.toUpperCase(), slug: c.slug, bot: c.name + 'Bot', optix: c.optix,
     firm: w.firm, firms: w.firms, Firm: cap(w.firm), Firms: cap(w.firms), a_firm: article(w.firm),
     pro: w.pro, pros: w.pros, Pros: cap(w.pros), a_pro: article(w.pro),
-    sector: w.sector, Sector: w.Sector || cap(w.sector), sectorslug: c.slug.replace(/data$/, '') || 'market', firmsslug: w.firms.replace(/[^a-z0-9]+/gi, '-').toLowerCase(),
+    sector: w.sector, Sector: w.Sector || w.sector.replace(/(^|\s)([a-z])/g, (m, a, b) => a + b.toUpperCase()), sectorslug: w.sector.replace(/[^a-z0-9]+/gi, '-').toLowerCase(), firmsslug: w.firms.replace(/[^a-z0-9]+/gi, '-').toLowerCase(),
     townslug: w.townslug,
     monoSkip_re: w.skip.map(x => cap(x)).join('|'), skip_re: w.skip.join('|'),
     optixTag: c.optixTag, optixCardH: c.optixCard[0], optixCardP: c.optixCard[1], optixFirmP: c.optixCard[2], optixAbout: c.optixCard[3],
     soonData: c.soon,
-    inclShort: `companies that list their business as ${orList(sicShort)}, and firms with ${orList(names)} in their name`,
-    inclHome: `lists its business as ${orList(sicTxt)} or has ${orList(names)} in its name`,
-    inclDataset: `companies giving ${orList(sicTxt.map(s => s.replace(/^(.*) \(SIC code (\d+)\)$/, 'SIC code $2 ($1)')))}, and companies and LLPs with ${orList(names)} in their name.`,
-    aboutSic: `Companies that list their business as ${orList(sicTxt)}`,
-    aboutName: `Companies with ${orList(names)} in their name, whatever code they file`,
-    whySic: `It lists its business with Companies House as ${orList(sicTxt)}.`,
+    inclShort: noSic ? `companies and LLPs with ${orList(names)} or similar words in their name` : `companies that list their business as ${orList(sicShort)}, and firms with ${orList(names)} in their name`,
+    inclHome: noSic ? `has ${orList(names)} or similar words in its name (${w.sector} has no business code of its own)` : `lists its business as ${orList(sicTxt)} or has ${orList(names)} in its name`,
+    inclDataset: noSic ? `companies and LLPs with ${orList(names)} or similar words in their name (${w.sector} has no business code of its own).` : `companies giving ${orList(sicTxt.map(s => s.replace(/^(.*) \(SIC code (\d+)\)$/, 'SIC code $2 ($1)')))}, and companies and LLPs with ${orList(names)} in their name.`,
+    aboutSic: noSic ? `Companies listed by business code (none here: ${w.sector} has no code of its own)` : `Companies that list their business as ${orList(sicTxt)}`,
+    aboutName: `Companies with ${orList(names)}${noSic ? ' or similar words' : ''} in their name, whatever code they file`,
+    whySic: noSic ? '' : 'It lists its business with Companies House as {codes}.',
+    hire: w.hire || 'hire', bodyNoun: w.pros, yard: w.yard || 'branch', yards: w.yards || (w.yard ? w.yard + 's' : 'branches'),
     whyName: `Its name refers to ${w.nameRefers}.`,
     whyLLP: `LLPs don\u2019t file a business code, so it is listed here because its name refers to ${w.nameRefers}.`,
-    regFor: `Registered for ${sicShort[0]}`,
+    regFor: noSic ? cap(w.firm) : 'Registered for {code}',
     accCardP: `Firms whose own websites name ${accShort}.`,
     accRegions: accShort.replace(/ or similar$/, ' or similar'),
     accData: `(${accNames.join(', ')})`,
@@ -66,7 +67,6 @@ export function defaultTerms(c) {
     monoLetter: c.name[0].toUpperCase(), color: c.color,
     dirTitle: `${cap(w.firm)} directory`, indexTitle: `UK ${w.Sector || cap(w.sector)} Market Index`, areaFirms: w.firms,
   };
-  void reg0;
   return t;
 }
 

@@ -1,0 +1,14 @@
+// Cloudflare Worker that serves this site's built static pages (sites/facility/dist/).
+// Workers Builds (connect the optixdata repo, root directory /):
+//   build command:   npm ci && node build.mjs --site facility
+//   deploy command:  npx wrangler deploy --config sites/facility/wrangler.jsonc
+//   build watch paths: sites/facility/*, engine/*, build.mjs, package.json
+{
+  "name": "facilitiesdata",
+  "compatibility_date": "2026-12-01",
+  "assets": {
+    "directory": "./dist",
+    "html_handling": "auto-trailing-slash",
+    "not_found_handling": "404-page"
+  }
+}

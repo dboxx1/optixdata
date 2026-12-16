@@ -1,4 +1,4 @@
-/* SolicitorData additions on top of the shared CompsData styles */
+/* Directory additions on top of the shared base styles */
 .dt.lawd th.c-b{width:32%}.dt.lawd th.c-rg{width:16%}.dt.lawd th.c-yr{width:11%}.dt.lawd th.c-sz{width:13%}.dt.lawd th.c-ck{width:12%}.dt.lawd th.c-st{width:16%}
 .dt.lawd .c-rg small,.dt.lawd .c-yr small{display:block;color:var(--mute);font-size:12.5px;margin-top:2px}
 .dt.lawd td.c-sz{font-size:13.5px;color:var(--ink2)}
@@ -182,7 +182,7 @@
 .dsub~.dsub{margin-top:18px}
 .kpi .ks b{display:inline;font:600 12px/1.3 Inter,sans-serif;letter-spacing:0;margin:0}
 .kpi .ks{font-size:12px;margin-top:4px}
-/* ---------- SolicitorData Intelligence: navy sidebar, light grey canvas, blue accents ---------- */
+/* ---------- Intelligence: navy sidebar, light grey canvas, blue accents ---------- */
 :root{--sh1:var(--ink);--sh2:var(--ink2);--sh3:var(--mute);--sh4:var(--line2)}
 .dsh{--navy:#111113;--navy2:#27272a;--blue:var(--ink);--blue2:var(--soft2);--canvas:light-dark(#f4f4f5,#101012)}
 .dsh>.aside{background:var(--navy);border-right:0;color:#d4d4d8}
@@ -683,7 +683,7 @@
 .ccta:hover{background:light-dark(#fafafa,#18181b)!important}
 .ctbl td small.cm{display:none!important}
 @media(max-width:640px){.ctbl td small.cm{display:block!important}}
-/* a page that belongs to the item above it (the fee calculator under Conveyancing) */
+/* a page that belongs to the item above it (e.g. a calculator under its section) */
 .aside .slist a.sl2{padding-left:24px;font-size:13.5px;color:#a1a1aa}
 .aside .slist a.sl2::before{content:"";width:8px;height:8px;margin-right:8px;border-left:1px solid #52525b;border-bottom:1px solid #52525b;flex:none;transform:translateY(-3px)}
 .aside .slist a.sl2{justify-content:flex-start}

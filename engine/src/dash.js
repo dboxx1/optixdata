@@ -33,7 +33,7 @@
       kpi('New in 12 months', gb(d.new12), `${delta(d.new12, d.prev12)} on the year before`),
       kpi('Activity index', uk.idxNow ?? '—', `UK, ${esc(uk.idxMonth)} · 100 is normal`),
       kpi('Company-owned', pct(d.corp, d.n) + '%', reg ? `UK ${pct(U.corp, U.n)}%` : `${gb(d.corp)} firms`),
-      kpi('Offices and yards', gb(d.offices), `postcodes on ${gb(d.officeFirms)} firm websites`),
+      kpi('Offices and ⟪yards⟫', gb(d.offices), `postcodes on ${gb(d.officeFirms)} firm websites`),
       kpi('Name an accreditation', pct(d.anyAcc, d.web) + '%', reg ? `UK ${pct(U.anyAcc, U.web)}%` : `${gb(d.anyAcc)} of ${gb(d.web)} websites`),
       kpi('Pass all 6 checks', pct(d.all6, d.n) + '%', reg ? `UK ${pct(U.all6, U.n)}%` : `${gb(d.all6)} firms`),
       kpi('Website found', pct(d.web, d.n) + '%', reg ? `UK ${pct(U.web, U.n)}%` : `${gb(d.web)} confirmed`),

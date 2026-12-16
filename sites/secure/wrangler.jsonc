@@ -1,0 +1,14 @@
+// Cloudflare Worker that serves this site's built static pages (sites/secure/dist/).
+// Workers Builds (connect the optixdata repo, root directory /):
+//   build command:   npm ci && node build.mjs --site secure
+//   deploy command:  npx wrangler deploy --config sites/secure/wrangler.jsonc
+//   build watch paths: sites/secure/*, engine/*, build.mjs, package.json
+{
+  "name": "securitydata",
+  "compatibility_date": "2026-12-01",
+  "assets": {
+    "directory": "./dist",
+    "html_handling": "auto-trailing-slash",
+    "not_found_handling": "404-page"
+  }
+}

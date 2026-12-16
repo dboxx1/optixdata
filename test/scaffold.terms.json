@@ -70,5 +70,9 @@
  "NAMEUP": "SCAFFOLDDATA",
  "dirTitle": "Scaffolding firm directory",
  "indexTitle": "UK Scaffolding Market Index",
- "areaFirms": "scaffolding firms"
+ "areaFirms": "scaffolding firms",
+ "hire": "hire",
+ "bodyNoun": "contractors",
+ "yard": "yard",
+ "yards": "yards"
 }

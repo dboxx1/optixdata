@@ -1,28 +1,33 @@
-// Finds each scaffolding firm's own website and reads a few facts from it.
+// Finds each firm's own website and reads a few facts from it, for one site (--site <id>); the industry's words,
+// services and accreditations come from that site's config.
 //
-// Finding the site: likely domains are made from the firm's name (smithjones.co.uk, smithjonesscaffolding.co.uk, ...).
+// Finding the site: likely domains are made from the firm's name (smithjones.co.uk, smithjoneshaulage.co.uk, ...).
 // A domain only counts when one of its pages shows the firm's Companies House number, which every UK company
 // must show on its website. No search engines, no social networks, no third-party directories.
 //
 // What it reads, from the firm's own pages only: website address, logo and icon links, links to the firm's
-// social accounts, the accreditations it names (NASC, CISRS, CHAS, SafeContractor, Constructionline, SMAS, ISO),
+// social accounts, the accreditations it names (the site's own list),
 // services named in its menus and headings, office and yard postcodes and its careers page. It stores facts, never
-// copied text, and no personal data about staff. It honours robots.txt (user agent ScaffoldDataBot) and reads at most a few pages
+// copied text, and no personal data about staff. It honours robots.txt (user agent <Name>Bot, e.g. CareDataBot) and reads at most a few pages
 // per site.
 //
-//   node tools/web-crawl.mjs --shard 0 --of 6 --out part     crawl one slice of firms into part/web-0.json
-//   node tools/web-crawl.mjs --merge part                     merge slices into data/web.json and log changes
-//   node tools/web-crawl.mjs --firm 03718422                  try one firm and print the result (testing)
+//   node tools/web-crawl.mjs --site care --shard 0 --of 6 --out part   crawl one slice of firms into part/web-0.json
+//   node tools/web-crawl.mjs --site care --merge part                   merge slices into sites/care/data/web.json and log changes
+//   node tools/web-crawl.mjs --site care --firm 03718422                try one firm and print the result (testing)
 
 import fs from 'node:fs';
 import path from 'node:path';
 import dns from 'node:dns';
 import { pathToFileURL } from 'node:url';
+import { sites } from './sites.mjs';
 
 const args = process.argv.slice(2);
 const opt = k => { const i = args.indexOf(k); return i >= 0 ? args[i + 1] : null; };
-const OUT = 'data', WEB = path.join(OUT, 'web.json');
-export const UA = 'Mozilla/5.0 (compatible; ScaffoldDataBot/1.0; +https://scaffolddata.co.uk/about/#crawler)';
+const picked = await sites(args);
+if (picked.length !== 1) { console.error('web-crawl works on one site at a time: --site <id>'); process.exit(1); }
+const S = picked[0], CFG = S.cfg, BOT = CFG.name + 'Bot';
+const OUT = S.data, WEB = path.join(OUT, 'web.json');
+export const UA = `Mozilla/5.0 (compatible; ${BOT}/1.0; +${CFG.url}/about/#crawler)`;
 const TODAY = new Date().toISOString().slice(0, 10);
 const log = (...a) => console.error(new Date().toISOString().slice(11, 19), ...a);
 const resolver = new dns.promises.Resolver({timeout: 4000, tries: 2});
@@ -38,7 +43,9 @@ const firmsAll = () => JSON.parse(fs.readFileSync(path.join(OUT, 'firms.json'), 
 
 // ---------- domains from a name ----------
 const SUFFIX = new Set(['limited', 'ltd', 'llp', 'plc', 'lp', 'l', 'p', 'uk', 'gb']);
-const LAWW = new Set(['scaffolding', 'scaffold', 'scaffolds', 'scaffolders', 'scaffolder', 'access', 'contractors', 'contracting', 'hire', 'llp', 'services', 'group', 'the', 'uk', 'and', 'co', 'company', 'specialists', 'solutions']);
+// words that say the trade, not the firm: dropped to find the firm's own name in its domain
+const LAWW = new Set([...CFG.crawl.skipWords, 'llp', 'services', 'group', 'the', 'uk', 'and', 'co', 'company', 'specialists', 'solutions']);
+const [DW1, DW2, DW3] = [...CFG.crawl.domainWords, '', '', ''];
 export function candidates(name) {
   let w = name.toLowerCase().replace(/&/g, ' and ').replace(/\(.*?\)/g, ' ').replace(/['\u2019.]/g, '').replace(/[^a-z0-9]+/g, ' ').trim().split(' ').filter(Boolean);
   while (w.length > 1 && SUFFIX.has(w[w.length - 1])) w.pop();
@@ -48,13 +55,13 @@ export function candidates(name) {
   const out = [];
   const add = d => { const label = d.split('.')[0]; if (label.length >= 3 && label.length <= 63 && !out.includes(d)) out.push(d); };
   if (A) add(A + '.co.uk');
-  if (C) { add(C + '.co.uk'); add(C + 'scaffolding.co.uk'); add(C + 'scaffolding.com'); add(C + 'scaffolds.co.uk'); }
+  if (C) { add(C + '.co.uk'); if (DW1) { add(C + DW1 + '.co.uk'); add(C + DW1 + '.com'); } if (DW2) add(C + DW2 + '.co.uk'); }
   if (A) add(A + '.com');
-  if (C) { add(C + '.com'); add(C + 'scaffolders.co.uk'); add(C + 'access.co.uk'); add(C + '.uk'); add(C + 'scaffolding.uk'); }
+  if (C) { add(C + '.com'); if (DW3) add(C + DW3 + '.co.uk'); add(C + '.uk'); if (DW1) add(C + DW1 + '.uk'); }
   if (E && E !== C) add(E + '.co.uk');
   if (B !== A) add(B + '.co.uk');
-  if (D && D !== C) { add(D + '.co.uk'); add(D + '-scaffolding.co.uk'); }
-  if (C) add(C + '-scaffolding.co.uk');
+  if (D && D !== C) { add(D + '.co.uk'); if (DW1) add(D + '-' + DW1 + '.co.uk'); }
+  if (C && DW1) add(C + '-' + DW1 + '.co.uk');
   return out.slice(0, 16);
 }
 const resolves = d => dnsSlot(async () => { for (const h of [d, 'www.' + d]) { try { if ((await resolver.resolve4(h)).length) return true; } catch { /* try the next */ } } return false; });
@@ -84,7 +91,7 @@ export async function allowed(u) {
         if (k === 'user-agent') { if (!lastUA) { g = {ua: [], rules: []}; groups.push(g); } g.ua.push(v.toLowerCase()); lastUA = true; }
         else { lastUA = false; if (g && (k === 'allow' || k === 'disallow')) g.rules.push([k === 'allow', v]); }
       }
-      const mine = groups.filter(x => x.ua.some(a => a.includes('scaffolddatabot'))), any = groups.filter(x => x.ua.includes('*'));
+      const mine = groups.filter(x => x.ua.some(a => a.includes(BOT.toLowerCase()))), any = groups.filter(x => x.ua.includes('*'));
       return (mine.length ? mine : any).flatMap(x => x.rules);
     } catch { return []; }
   })());
@@ -108,43 +115,9 @@ export function numberRe(n) {
   const m = n.match(/^([A-Z]{2})?(\d+)$/i); if (!m) return null;
   return m[1] ? new RegExp(`\\b${m[1]}\\s?0*${m[2].replace(/^0+/, '')}\\b`, 'i') : new RegExp(`(?<![\\d])0*${m[2].replace(/^0+/, '')}(?![\\d])`);
 }
-const AREAS = {
-  residential: /residential|domestic|house(holds?)?\b|homeowners?|extensions?\b|loft/,
-  commercial: /commercial (scaffold|projects|work|sector)|commercial\b|retail|offices/,
-  industrial: /industrial|petrochem|power station|refiner|factor(y|ies)|plant\b/,
-  newbuild: /new ?build|housebuild|house build|developments?\b/,
-  roofs: /temporary roof|temp(orary)? roofs?|roof covers?|weather protection|tin hats?/,
-  wrap: /shrink ?wrap|sheeting|encapsulation|monaflex|debris netting/,
-  system: /system scaffold|layher|haki|cuplok|kwikstage|plettac|ringlock|allround/,
-  tube: /tube and fitting|tube & fitting|tube & fittings|tube and fittings|traditional scaffold/,
-  suspended: /suspended scaffold|cantilever|birdcage|hanging scaffold|truss out/,
-  stairs: /stair ?towers?|staircase|access stairs/,
-  hoists: /hoists?\b|loading bays?|gin wheel/,
-  edge: /edge protection|guardrail|roof edge/,
-  towers: /mobile towers?|aluminium towers?|tower hire|scaffold towers?|\bpasma\b/,
-  design: /scaffold design|design (and|&) calculation|\btg ?20\b|engineered scaffold|design services/,
-  events: /\bevents?\b|staging|grandstand|temporary structures?/,
-  heritage: /heritage|listed building|church(es)?\b|historic/,
-  chimney: /chimney/,
-  bridge: /bridge scaffold|civil engineering|rail\b|railway|network rail|infrastructure/,
-  propping: /propping|shoring|facade retention|fa[cç]ade retention|needling/,
-  hire: /scaffold(ing)? hire|hire (and|&) sales|scaffolding sales|equipment hire/,
-  inspection: /scaffold inspection|inspections?\b|surveys?\b/,
-  alarms: /scaffold alarms?|alarm systems?|security alarm/,
-  signage: /banners?\b|signage|advertising wraps?|printed (scaffold )?(wrap|sheeting)/,
-};
-// accreditations a scaffolding firm names on its own site
-export const ACC = {
-  nasc: /\bNASC\b|nasc\.org\.uk|national access (and|&) scaffolding confederation/i,
-  cisrs: /\bCISRS\b|cisrs\.org\.uk/i,
-  chas: /\bCHAS\b|chas\.co\.uk/i,
-  safecontractor: /safe ?contractor/i,
-  constructionline: /constructionline/i,
-  smas: /\bSMAS\b|smas worksafe/i,
-  acclaim: /acclaim accreditation/i,
-  pasma: /\bPASMA\b/i,
-  iso: /\bISO ?(9001|14001|45001)\b/i,
-};
+// services and accreditations: from the site's config ({key: RegExp}); services are matched on lower-cased menus and headings
+const AREAS = CFG.areaRe;
+export const ACC = CFG.accRe;
 const SOC = {
   fb: [/facebook\.com\/(?!sharer|share|dialog|plugins|tr\b|login|hashtag)((?:pages\/|people\/)?[A-Za-z0-9.\-_%]+(?:\/[A-Za-z0-9.\-_%]+)?(?:\/\d+)?|profile\.php\?id=\d+)/i, h => 'https://www.facebook.com/' + h.replace(/\/$/, '')],
   ig: [/instagram\.com\/(?!p\/|explore|accounts)([A-Za-z0-9._]+)/i, h => 'https://www.instagram.com/' + h],
@@ -154,7 +127,7 @@ const SOC = {
   tt: [/tiktok\.com\/@([A-Za-z0-9._]+)/i, h => 'https://www.tiktok.com/@' + h],
 };
 const PC = /\b([A-PR-UWYZ][A-HK-Y]?\d[A-Z\d]?) ?(\d[ABD-HJLNP-UW-Z]{2})\b/g;
-const SKIP_IMG = /nasc|cisrs|chas|safe-?contractor|constructionline|smas|acclaim|pasma|sra|yoshki|lexcel|accredit|award|badge|cqs|legal-?500|chambers|trustpilot|google|review|partner|affiliat|member|icon-|social|facebook|twitter|linkedin|instagram|youtube|cyber|iso\b|investors|law ?society|resolution|stepl?|\bapil\b|footer|legal ?aid|feefo|ciarb|sfe\b|wiq|accred/i;
+const SKIP_IMG = new RegExp(Object.keys(ACC).join('|') + '|' + /chas|safe-?contractor|constructionline|sra|yoshki|lexcel|accredit|award|badge|cqs|legal-?500|chambers|trustpilot|google|review|partner|affiliat|member|icon-|social|facebook|twitter|linkedin|instagram|youtube|cyber|iso\b|investors|law ?society|resolution|stepl?|\bapil\b|footer|legal ?aid|feefo|ciarb|sfe\b|wiq|accred/i.source, 'i');
 export function read(pages, base) {
   const home = pages[0].html, all = pages.map(p => p.html).join('\n');
   const out = {};
@@ -198,7 +171,7 @@ function verified(pages, f, re) {
   const pc = (f.addr[4] || '').toUpperCase().replace(/\s+/g, ''), words = nameWords(f);
   if (pc.length >= 5 && words.length && t.toUpperCase().replace(/\s+/g, '').includes(pc)) {
     const low = t.toLowerCase(), title = ((pages[0].html.match(/<title[^>]*>([\s\S]*?)<\/title>/i) || [])[1] || '').toLowerCase();
-    if (words.every(w => low.includes(w)) && words.some(w => title.includes(w)) && /scaffold/.test(low)) return 'postcode';
+    if (words.every(w => low.includes(w)) && words.some(w => title.includes(w)) && CFG.crawl.pageWord.test(low)) return 'postcode';
   }
   return null;
 }
