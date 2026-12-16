@@ -1,0 +1,126 @@
+name: Companies House API fill
+
+# Reads what only the Companies House API has, site by site, each site in its own job with its own key
+# (CH_API_KEY_<SITE>): registers of charges, insolvency cases, officers (directors), and accounts the bulk files
+# haven't given us. The readers run one after another inside a site's job, so a key is never used twice at once,
+# and the job stops after the minutes given, keeping what it read. Run it again to carry on: each reader skips
+# firms it has already read.
+
+on:
+  workflow_dispatch:
+    inputs:
+      sites:
+        description: Only these sites, comma-separated (blank for all)
+        default: ''
+      what:
+        description: Readers to run, in order
+        default: 'charges,insolvency,officers,accounts'
+      minutes:
+        description: Minutes for each site's job (at most 340)
+        default: '330'
+      max:
+        description: Test run - at most this many firms per reader (0 for all)
+        default: '0'
+      commit:
+        description: Save the results
+        type: boolean
+        default: true
+
+permissions:
+  contents: write
+
+jobs:
+  list:
+    runs-on: ubuntu-latest
+    outputs:
+      sites: ${{ steps.s.outputs.sites }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: s
+        run: |
+          all=$(ls sites | while read d; do [ -f "sites/$d/site.config.mjs" ] && [ -f "sites/$d/data/firms.json" ] && echo "$d"; done)
+          pick="${{ inputs.sites }}"; [ -n "$pick" ] && all=$(echo "$pick" | tr ',' '\n')
+          echo "sites=$(echo "$all" | grep -v '^$' | jq -R '{site: ., key: ascii_upcase}' | jq -sc .)" >> "$GITHUB_OUTPUT"
+
+  fill:
+    needs: list
+    if: needs.list.outputs.sites != '[]'
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    strategy:
+      fail-fast: false
+      max-parallel: 10
+      matrix:
+        include: ${{ fromJSON(needs.list.outputs.sites) }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Read from the Companies House API with this site's own key
+        env:
+          CH_API_KEY: ${{ secrets[format('CH_API_KEY_{0}', matrix.key)] || secrets.CH_API_KEY }}
+          S: ${{ matrix.site }}
+          WHAT: ${{ inputs.what }}
+          MINUTES: ${{ inputs.minutes }}
+          MAX: ${{ inputs.max }}
+        run: |
+          [ "$MINUTES" -gt 340 ] && MINUTES=340
+          export FILL_UNTIL=$(( $(date +%s) + MINUTES * 60 ))
+          m=""; [ "${MAX:-0}" != 0 ] && m="--max $MAX"
+          for w in ${WHAT//,/ }; do
+            left=$(( (FILL_UNTIL - $(date +%s)) / 60 )); [ "$left" -lt 1 ] && break
+            echo "::group::$w ($left minutes left)"
+            case "$w" in
+              charges) CHARGES_MINUTES=$left node tools/charges-pull.mjs --site "$S" $m ;;
+              insolvency) node tools/insolvency-pull.mjs --site "$S" $m ;;
+              officers) node tools/officers-pull.mjs --site "$S" $m ;;
+              accounts)
+                # the bulk backfill may have added years since this job started: skip firms it now covers
+                git fetch -q --depth 1 origin main && git checkout origin/main -- "sites/$S/data/accounts.json" 2>/dev/null || true
+                git checkout origin/main -- "sites/$S/data/accounts-api.json" 2>/dev/null || true
+                node tools/accounts-api.mjs --site "$S" $m ;;
+              *) echo "unknown reader: $w" ;;
+            esac
+            echo "::endgroup::"
+          done
+      - uses: actions/upload-artifact@v4
+        with:
+          name: fill-${{ matrix.site }}
+          path: |
+            sites/${{ matrix.site }}/data/charges.json
+            sites/${{ matrix.site }}/data/officers.json
+            sites/${{ matrix.site }}/data/insolvency.json
+            sites/${{ matrix.site }}/data/accounts.json
+            sites/${{ matrix.site }}/data/accounts-api.json
+          if-no-files-found: ignore
+          retention-days: 3
+
+  commit:
+    needs: [list, fill]
+    if: ${{ always() && needs.list.outputs.sites != '[]' && inputs.commit }}
+    runs-on: ubuntu-latest
+    concurrency:
+      group: data
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: actions/download-artifact@v4
+        continue-on-error: true
+        with:
+          path: fill
+          pattern: fill-*
+      - name: Merge into each site's data
+        run: node tools/fill-merge.mjs fill && rm -rf fill
+      - name: Commit
+        run: |
+          git config user.name "OptixData bot"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add sites/*/data
+          git diff --cached --quiet && { echo "nothing new"; exit 0; }
+          git commit -m "Data: Companies House API fill $(date -u +%F)"
+          for i in 1 2 3; do git pull --rebase -q origin main && git push -q && exit 0; sleep 10; done
+          exit 1
