@@ -31,12 +31,10 @@ ScaffoldData and SolicitorData stay in their own repos for now. `test/scaffold.c
 1. **Add the `CH_API_KEY` secret** (Settings → Secrets → Actions). It's the same free Companies House API key ScaffoldData uses, for registers of charges. Without it the charges step is skipped.
 2. **Run "Companies House data"** from the Actions tab. The first run downloads both bulk files and fills every `sites/*/data/`, so allow up to two hours. After that it runs nightly at 03:23.
 3. Optionally run **"Accounts backfill"** to read the last 36 months of filed accounts, and **"Firm websites"** to find each firm's site. The websites job runs weekly on Sundays anyway.
-4. **Deploy each site on Cloudflare** (Optix account → Workers → Create → Import a repository → `dboxx1/optixdata`), one Worker per site:
-   - Build command: `npm ci && node build.mjs --site care`
-   - Deploy command: `npx wrangler deploy --config sites/care/wrangler.jsonc`
-   - Build watch paths: `sites/care/*`, `engine/*`, `build.mjs`, `package.json`
-
-   Then add the custom domain.
+4. **Cloudflare** (Optix account): each site is a Worker connected to this repo (Workers Builds), named after its slug (`caredata`, `haulagedata`, ...). Its settings are at the top of `sites/<id>/wrangler.jsonc`.
+   - **Production branch is `holding`**: a "coming soon" page, noindex, on the Worker's workers.dev address.
+   - **Preview Builds are on**: every push to `main` (code changes and the nightly data) updates each site's **`main` Preview**, the full site on its own stable workers.dev URL, still noindex.
+   - **To push a site live:** set `live: true` in its `site.config.mjs` (drops noindex), switch the Worker's production branch from `holding` to `main`, and add the custom domain under the Worker's Domains tab.
 
 ## Size and Cloudflare's file limit
 

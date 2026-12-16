@@ -1,15 +1,18 @@
-// Cloudflare Worker that serves this site's built static pages (sites/build/dist/).
-// Workers Builds (connect the optixdata repo, root directory /):
-//   build command:   node build.mjs --site build
-//   deploy command:  npx wrangler deploy --config sites/build/wrangler.jsonc
-//   non-production branch deploy command:  npx wrangler versions upload --config sites/build/wrangler.jsonc
-//   to go live: set live: true in site.config.mjs and add the custom domain to this Worker
+// Cloudflare Worker that serves this site's built static pages (sites/build/dist/), on the Optix account.
+// Workers Builds, connected to dboxx1/optixdata (root directory /):
+//   production branch: holding   (a "coming soon" page until the site goes live)
+//   build command:     node build.mjs --site build
+//   deploy command:    npx wrangler deploy --config sites/build/wrangler.jsonc
+//   Preview Builds on, preview command: npx wrangler preview --config sites/build/wrangler.jsonc
+//     -> the main branch (code + nightly data) is the "main" Preview, with its own stable workers.dev URL
 //   build watch paths: sites/build/*, engine/*, build.mjs, package.json
+// To go live: set live: true in site.config.mjs, switch the production branch to main, add the custom domain.
 {
   "name": "builderdata",
   "compatibility_date": "2026-12-01",
   "workers_dev": true,
   "preview_urls": true,
+  "previews": {},
   "assets": {
     "directory": "./dist",
     "html_handling": "auto-trailing-slash",
