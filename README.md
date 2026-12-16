@@ -34,6 +34,8 @@ ScaffoldData and SolicitorData stay in their own repos for now. `test/scaffold.c
 4. **Cloudflare** (Optix account): each site is a Worker connected to this repo (Workers Builds), named after its slug (`caredata`, `haulagedata`, ...). Its settings are at the top of `sites/<id>/wrangler.jsonc`.
    - **Production branch is `holding`**: a "coming soon" page, noindex, on the Worker's workers.dev address.
    - **Preview Builds are on**: every push to `main` (code changes and the nightly data) updates each site's **`main` Preview**, the full site on its own stable workers.dev URL, still noindex.
+   - **Addresses** (account subdomain `optix-a9c.workers.dev`): production is `https://<worker>.optix-a9c.workers.dev`, and the `main` Preview is `https://main-<worker>.optix-a9c.workers.dev`, e.g. `main-caredata.optix-a9c.workers.dev`.
+   - **Build budget:** the Optix account is on the Workers free plan: one build at a time, 20 minutes per build, 3,000 build minutes a month. Each nightly data commit rebuilds all 10 Previews one after another (about an hour in all, HaulageData the longest at about 10 minutes), so the nightly job uses roughly 1,500 to 2,000 minutes a month. Workers Paid ($5 a month) gives 6,000 minutes and 6 builds at once.
    - **To push a site live:** set `live: true` in its `site.config.mjs` (drops noindex), switch the Worker's production branch from `holding` to `main`, and add the custom domain under the Worker's Domains tab.
 
 ## Size and Cloudflare's file limit
