@@ -19,7 +19,7 @@ export function defaultTerms(c) {
   const accShort = orList([...accNames.slice(0, 6), 'similar'].length > 7 ? [...accNames.slice(0, 6), 'similar'] : [...accNames, 'similar']);
   const noSic = !c.match.sic.length;
   const t = {
-    name: c.name, NAMEUP: c.name.toUpperCase(), slug: c.slug, bot: c.name + 'Bot', optix: c.optix,
+    name: c.name, NAMEUP: c.name.toUpperCase(), slug: c.slug, bot: c.name + 'Bot', optix: c.optix, optixUrl: c.optixUrl,
     firm: w.firm, firms: w.firms, Firm: cap(w.firm), Firms: cap(w.firms), a_firm: article(w.firm),
     pro: w.pro, pros: w.pros, Pros: cap(w.pros), a_pro: article(w.pro),
     sector: w.sector, Sector: w.Sector || w.sector.replace(/(^|\s)([a-z])/g, (m, a, b) => a + b.toUpperCase()), sectorslug: w.sector.replace(/[^a-z0-9]+/gi, '-').toLowerCase(), firmsslug: w.firms.replace(/[^a-z0-9]+/gi, '-').toLowerCase(),
@@ -57,6 +57,9 @@ export function defaultTerms(c) {
     chkAskJs: c.check.ask.replace(/rel="noopener">/g, 'rel="noopener" target="_blank">'),
     chkNote: c.check.note || '',
     homeCheck: c.check.home,
+    stopWords: [...new Set([w.pro, w.pros, w.firm, w.firms].join(' ').toLowerCase().split(/[^a-z]+/).filter(Boolean))].join(' '),
+    stop_re: [...new Set([w.pro, w.pros, w.firm, w.firms].join(' ').toLowerCase().split(/[^a-z]+/).filter(x => x.length > 2))].join('|'),
+    scoreCheck: c.check.score || `Always check ${article(w.pro)} before you ${w.hire || 'hire'} it.`,
     tipsFirm: c.check.tips.map(x => `<li>${x}</li>`).join(''),
     tipsTown: c.check.tips.slice(0, 3).map(x => `<li>${x}</li>`).join(''),
     tipsJs: c.check.tips.slice(0, 3).map(x => `<li>${x.replace(/rel="noopener">/g, 'rel="noopener" target="_blank">')}</li>`).join(''),
@@ -88,7 +91,30 @@ export async function loadSite(file) {
   };
   site.t = {...(c.words ? defaultTerms(site) : {}), ...(c.t || {})};
   const REG = site.reg;
+  site.css = brandCss(site.color) + (site.css || ''); // the site's colour first, so a site's own css can still override it
   site.fillReg = (s, nation) => { const r = REG[nation] || REG.England; return String(s).replace(/\{reg\}/g, r[0]).replace(/\{regUrl\}/g, r[1]).replace(/\{regLong\}/g, r[2]); };
   site.fillJs = s => fill(s, site.t, 'client script');
   return site;
+}
+
+// The site's colour as CSS variables: --blo (accent on light backgrounds), --bhi (accent on dark ones), --brgb (--bhi as
+// "r g b" for glows) and --g0..--g3, a light four-stop gradient fanning out from the brand hue for buttons and bars.
+export function brandCss(hex) {
+  const n = parseInt(String(hex).replace('#', ''), 16), r = (n >> 16 & 255) / 255, g = (n >> 8 & 255) / 255, b = (n & 255) / 255;
+  const mx = Math.max(r, g, b), mn = Math.min(r, g, b), l = (mx + mn) / 2, d = mx - mn;
+  const s = d ? d / (1 - Math.abs(2 * l - 1)) : 0;
+  let h = !d ? 0 : mx === r ? ((g - b) / d) % 6 : mx === g ? (b - r) / d + 2 : (r - g) / d + 4; h = (h * 60 + 360) % 360;
+  const cl = (v, a, z) => Math.min(z, Math.max(a, v));
+  const rgb = (H, S, L) => { H = (H % 360 + 360) % 360; const c = (1 - Math.abs(2 * L - 1)) * S, x = c * (1 - Math.abs((H / 60) % 2 - 1)), m = L - c / 2;
+    const [a, bb, cc] = H < 60 ? [c, x, 0] : H < 120 ? [x, c, 0] : H < 180 ? [0, c, x] : H < 240 ? [0, x, c] : H < 300 ? [x, 0, c] : [c, 0, x];
+    return [a, bb, cc].map(v => Math.round((v + m) * 255)); };
+  const hx = a => '#' + a.map(v => v.toString(16).padStart(2, '0')).join('');
+  const lum = a => { const [R, G, B] = a.map(v => { v /= 255; return v <= .03928 ? v / 12.92 : ((v + .055) / 1.055) ** 2.4; }); return .2126 * R + .7152 * G + .0722 * B; };
+  const con = (a, z) => { const x = lum(a), y = lum(z); return (Math.max(x, y) + .05) / (Math.min(x, y) + .05); };
+  const S = cl(s, .45, .9), WHITE = [255, 255, 255], DARK = [27, 27, 30];
+  let Llo = cl(l, .3, .42); while (Llo > .15 && con(rgb(h, S, Llo), WHITE) < 4.5) Llo -= .01;
+  let Lhi = cl(l, .58, .66); while (Lhi < .85 && con(rgb(h, S, Lhi), DARK) < 5) Lhi += .01;
+  const lo = rgb(h, S, Llo), hi = rgb(h, S, Lhi);
+  const gr = [[-24, .9, .6], [-8, .85, .66], [10, .7, .72], [28, .6, .78]].map(([dh, ds, L]) => hx(rgb(h + dh, cl(S * ds, .35, .85), L)));
+  return `:root{--blo:${hx(lo)};--bhi:${hx(hi)};--brgb:${hi.join(' ')};--g0:${gr[0]};--g1:${gr[1]};--g2:${gr[2]};--g3:${gr[3]}}`;
 }

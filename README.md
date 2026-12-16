@@ -20,11 +20,14 @@ The names and `.co.uk` domains are working names. **I haven't checked whether th
 ## How it works
 
 - **`engine/`**: the site builder. It started as ScaffoldData's `build.mjs` (ported from SolicitorData), so every section is here: directory, firm pages, towns, regions, rankings, consolidation, borrowing, market moves, the monthly Market Index, datasets, Data Explorer, API & MCP, badges and the dashboard. Industry wording is held in `⟪tokens⟫`, and everything specific to an industry comes from the site's config.
+- **Design: SolicitorData's.** The framed-grid look (mono labels, bracket buttons, corner ticks, decode headings, the register character field), the homepage with six feature cards, the top bar and collapsible sidebar, the dashboard's Ask box, the search page and firm profiles with a Score were all ported from SolicitorData (its design commits after 12 December, applied three-way onto the engine). Law-only features (prices, practice areas, SRA and Land Registry research, talent, guides, reports) were left out. The Score uses an accreditation named on the firm's website where SolicitorData uses published prices.
+- **Colour.** Each site's `color` becomes CSS variables (`brandCss` in `engine/config.mjs`): an accent for light mode (at least 4.5:1 on white), a brighter one for dark mode, and a four-stop gradient fanning out from the brand hue, in place of SolicitorData's green and orange-to-mint mix. Green still means good (active, checks passed).
+- **Firm page layout.** `engine/src/fx.js` lays each firm page out (the same code runs in the browser on the data-driven firm page). At build time it runs in worker threads (`engine/src/fx-worker.mjs`, one per CPU; `FX_WORKERS=0` runs it in-process), so the biggest site builds in about two minutes.
 - **`sites/<id>/site.config.mjs`**: one file per industry. It sets who's in (SIC codes and name rules), the wording (nouns, which regulator to check with, tips, about-page limits), accreditations and services the crawler looks for, brand colour and the Optix call to action. Every site has its own `data/` and `wrangler.jsonc`.
 - **`build.mjs`**: fills the engine's tokens with one site's wording and builds it. `node build.mjs --site care` writes `sites/care/dist/`. Add `--preview` for a claude.ai preview build, or `--snapshot` to save the month's Index figures. With no data yet, it writes a holding page so deploys don't fail.
 - **`tools/ch-pull.mjs`**: **one** pass over the Companies House company file (about 500 MB) and the owners file sorts every company into every site it belongs to. A company can be in more than one site. The accounts pull also reads each file once for all sites. Registers of charges come from the Companies House API, each site with its own key, in parallel jobs (see below).
 
-ScaffoldData and SolicitorData stay in their own repos for now. `test/scaffold.config.mjs` describes ScaffoldData as an engine config, and `test/parity.sh` proves the engine builds ScaffoldData exactly as its own repo does. The only differences are the engine fixes listed in the commit log.
+ScaffoldData and SolicitorData stay in their own repos for now. `test/scaffold.config.mjs` describes ScaffoldData as an engine config; `test/parity.sh` proved the engine built ScaffoldData exactly as its own repo does, before the SolicitorData restyle (so it no longer matches).
 
 ## First run
 
@@ -63,7 +66,7 @@ node build.mjs --site care                       # build sites/care/dist
 node build.mjs --site care --preview             # build sites/care/preview (under 512 files)
 node tools/web-crawl.mjs --site care --firm 01234567   # try the website finder on one firm
 node test/ch-sample.mjs                          # check who each site keeps, on sample companies
-test/parity.sh ../scaffolddata                   # check the engine still builds ScaffoldData exactly
+FX_PROF=1 node build.mjs --site care             # time the firm page layout (FIRM_LIMIT=N or FX_ONLY=<number> to narrow it)
 ```
 
 **Adding an industry:** copy a folder in `sites/`, edit its `site.config.mjs` and `wrangler.jsonc`, and run the Companies House job. RetailOptix is in Optix Group's product list but has no marketing site yet, so it isn't here.
@@ -73,4 +76,4 @@ test/parity.sh ../scaffolddata                   # check the engine still builds
 - **Calculators.** ScaffoldData's scaffold hire calculator is in the engine (`calc` in a config), but the new sites have none yet, so their calculator pages and links are switched off.
 - **Regulator data.** Each site says who to check a firm with and links to the register, but doesn't yet pull it. The obvious next datasets are Ofsted's and CQC's provider lists (care), operator licences (haulage), waste carrier registers (waste), the gangmaster licence register (agency), the SIA's approved contractors (security), and Rent Smart Wales and the Scottish Letting Agent Register (lettings). Each config's `check.note` says which one.
 - **Blog, paid reports and pricing pages** (SolicitorData's) aren't in the engine.
-- **Design.** Each site uses ScaffoldData's design, with its Optix brand colour on the icon.
+- **Website data.** Until the weekly website crawl has run, website, logo and accreditation figures read 0, the homepage logo strip is hidden, and no firm gets the Score's 15 website or 15 accreditation points.

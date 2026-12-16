@@ -9,7 +9,8 @@
     "test:parity": "test/parity.sh"
   },
   "dependencies": {
-    "csv-parse": "^7.0.3"
+    "csv-parse": "^7.0.3",
+    "linkedom": "^0.18.15"
   },
   "description": "UK industry directories built from Companies House data, one shared engine, one site per Optix industry",
   "engines": {

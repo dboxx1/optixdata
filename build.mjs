@@ -37,6 +37,6 @@ if (empty) {
 
 const gen = path.join(ROOT, 'engine', '.gen', site.id);
 fs.mkdirSync(gen, {recursive: true});
-for (const f of ['site.mjs', 'badge.mjs']) fs.writeFileSync(path.join(gen, f), fill(fs.readFileSync(path.join(ROOT, 'engine', f), 'utf8'), site.t, f));
+for (const f of ['site.mjs', 'badge.mjs', 'src/search-page.mjs']) fs.writeFileSync(path.join(gen, path.basename(f)), fill(fs.readFileSync(path.join(ROOT, 'engine', f), 'utf8'), site.t, f));
 process.chdir(siteDir);
 await import(pathToFileURL(path.join(gen, 'site.mjs')).href);
