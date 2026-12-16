@@ -37,6 +37,9 @@ jobs:
           all=$(ls sites | while read d; do [ -f "sites/$d/site.config.mjs" ] && [ -f "sites/$d/data/firms.json" ] && echo "$d"; done)
           pick="${{ inputs.sites }}"; [ -n "$pick" ] && all=$(echo "$pick" | tr ',' '\n')
           echo "sites=$(echo "$all" | grep -v '^$' | jq -R . | jq -sc .)" >> "$GITHUB_OUTPUT"
+          # The weekly run crawls only when the repository variable WEB_CRAWL is 'on': the first crawl of every site
+          # is about 60 jobs, far more than GitHub Free's 2,000 minutes a month. A run started by hand always crawls.
+          if [ "${{ github.event_name }}" = schedule ] && [ "${{ vars.WEB_CRAWL }}" != on ]; then echo 'sites=[]' >> "$GITHUB_OUTPUT"; fi
   crawl:
     needs: list
     if: needs.list.outputs.sites != '[]'
