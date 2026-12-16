@@ -55,7 +55,10 @@ jobs:
           CHARGES_MINUTES: '60'
       - name: This month's Index figures for each site
         continue-on-error: true
-        run: for s in $(node -e "import('./tools/sites.mjs').then(m => console.log((process.env.SITES ? process.env.SITES.split(',') : m.siteIds()).join(' ')))"); do node build.mjs --site "$s" --snapshot; done
+        run: |
+          for s in $(node -e "import('./tools/sites.mjs').then(m => console.log((process.env.SITES ? process.env.SITES.split(',') : m.siteIds()).join(' ')))"); do
+            node build.mjs --site "$s" --snapshot
+          done
       - name: Commit if anything changed
         run: |
           git config user.name "OptixData bot"
