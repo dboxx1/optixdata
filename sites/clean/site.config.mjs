@@ -4,6 +4,7 @@ import { allNations, accreditations, services } from '../_shared.mjs';
 export default {
   id: 'clean', name: 'CleaningData', slug: 'cleaningdata', url: 'https://cleaningdata.co.uk', email: 'hello@cleaningdata.co.uk',
   optix: 'CleanOptix', optixUrl: 'https://cleanoptix.co.uk', color: '#06b6d4',
+  live: false, // preview: noindex everywhere. Set true (and add the custom domain in Cloudflare) to go live
 
   // building, window and specialist cleaning codes; "cleaning" names only with a cleaning or general services code (or none),
   // which keeps out dry cleaners and car valeters

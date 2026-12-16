@@ -11,6 +11,9 @@ const MODE = process.argv.includes('--preview') ? 'preview' : 'prod';
 const OUT = MODE === 'prod' ? 'dist' : 'preview';
 const SITE = (process.env.SITE_URL || CFG.url).replace(/\/$/, '');
 const NAME = CFG.name, EMAIL = CFG.email;
+// until a site's config says live: true, every page is noindex and robots.txt disallows all, so its workers.dev
+// preview stays out of search engines (NOINDEX=1 or 0 overrides either way)
+const NOINDEX = process.env.NOINDEX ? process.env.NOINDEX === '1' : !CFG.live;
 const OPTIX = CFG.optixUrl;
 const read = f => JSON.parse(fs.readFileSync(f, 'utf8'));
 const SRC = read('data/source.json');
@@ -380,7 +383,7 @@ const page = ({p, depth, title, desc, active, body, ld = [], scripts = '', type 
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>${esc(title)}</title>
 ${MODE === 'preview' ? `<meta name="claude:search" content="${esc((NAME + ': ' + title + '. ' + desc).slice(0, 590))}">\n` : ''}<meta name="description" content="${esc(desc)}">
-<meta name="robots" content="${robots || 'max-image-preview:large'}">
+<meta name="robots" content="${NOINDEX ? 'noindex, nofollow' : robots || 'max-image-preview:large'}">
 <link rel="canonical" href="${canon}">
 <meta property="og:type" content="${type}"><meta property="og:title" content="${esc(title)}"><meta property="og:description" content="${esc(desc)}"><meta property="og:url" content="${canon}"><meta property="og:site_name" content="${NAME}"><meta property="og:locale" content="en_GB">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -1508,7 +1511,7 @@ if (MODE === 'prod') {
   for (const f of F) if (hasPage(f) && hasBadge(f)) { const a = {brand:f.nm, sc:f.sc, min:BADGE_MIN, month:BADGE_MONTH}; put('badge/' + f.slug + '.svg', badgeBar(a)); put('badge/' + f.slug + '-seal.svg', badgeSeal(a)); }
   const urls = ['', 'directory/', 'insights/', ...(CFG.calc ? ['calculator/'] : []), 'regions/', ...REG_ON.map(regPath), 'rankings/', 'consolidation/', 'borrowing/', ...EDITIONS.map(idxPath), 'api/', 'explorer/', 'data/', ...DATASETS.map(x => dataPath(x.s)), '⟪townslug⟫/', 'changes/', 'about/', ...[...TOWN_PAGED].map(townPath), ...RANKED.filter(f => hasPage(f) && f.stKey !== 'ins' && f.sc >= 3).map(firmPath)];
   put('sitemap.xml', `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${urls.map(u => `<url><loc>${SITE}/${u}</loc><lastmod>${ISO}</lastmod></url>`).join('\n')}\n</urlset>\n`);
-  put('robots.txt', `User-agent: *\nAllow: /\n\nSitemap: ${SITE}/sitemap.xml\n`);
+  put('robots.txt', NOINDEX ? 'User-agent: *\nDisallow: /\n' : `User-agent: *\nAllow: /\n\nSitemap: ${SITE}/sitemap.xml\n`);
   put('404.html', page({p:'404.html', depth:0, title:'Page not found', desc:'This page does not exist.', active:'', robots:'noindex', site:true, body:`<section class="gh"><div class="wrap"><h1>Page not found</h1><p class="lede">Try the <a href="/directory/">directory</a> or <a href="/⟪townslug⟫/">⟪pros⟫ by town</a>.</p></div></section>`}));
 }
 const nPages = fs.readdirSync(OUT, {recursive:true}).filter(f => f.endsWith('.html')).length;

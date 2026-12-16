@@ -6,6 +6,7 @@ const OFSTED = ['Ofsted', 'https://reports.ofsted.gov.uk/', 'Ofsted, which regis
 export default {
   id: 'care', name: 'CareData', slug: 'caredata', url: 'https://caredata.co.uk', email: 'hello@caredata.co.uk',
   optix: 'CareOptix', optixUrl: 'https://careoptix.co.uk', color: '#2563EB',
+  live: false, // preview: noindex everywhere. Set true (and add the custom domain in Cloudflare) to go live
 
   // who's in: residential care codes, plus names that say children's home or residential care (with a care code, or none)
   match: {

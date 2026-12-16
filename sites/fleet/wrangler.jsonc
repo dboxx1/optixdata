@@ -1,11 +1,15 @@
 // Cloudflare Worker that serves this site's built static pages (sites/fleet/dist/).
 // Workers Builds (connect the optixdata repo, root directory /):
-//   build command:   npm ci && node build.mjs --site fleet
+//   build command:   node build.mjs --site fleet
 //   deploy command:  npx wrangler deploy --config sites/fleet/wrangler.jsonc
+//   non-production branch deploy command:  npx wrangler versions upload --config sites/fleet/wrangler.jsonc
+//   to go live: set live: true in site.config.mjs and add the custom domain to this Worker
 //   build watch paths: sites/fleet/*, engine/*, build.mjs, package.json
 {
   "name": "haulagedata",
   "compatibility_date": "2026-12-01",
+  "workers_dev": true,
+  "preview_urls": true,
   "assets": {
     "directory": "./dist",
     "html_handling": "auto-trailing-slash",

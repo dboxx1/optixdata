@@ -4,6 +4,7 @@ import { accreditations, services } from '../_shared.mjs';
 export default {
   id: 'waste', name: 'WasteData', slug: 'wastedata', url: 'https://wastedata.co.uk', email: 'hello@wastedata.co.uk',
   optix: 'WasteOptix', optixUrl: 'https://wasteoptix.co.uk', color: '#00c200',
+  live: false, // preview: noindex everywhere. Set true (and add the custom domain in Cloudflare) to go live
 
   match: {
     sic: ['38110', '38120', '38210', '38220', '38320', '39000'],

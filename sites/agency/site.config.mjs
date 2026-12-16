@@ -7,6 +7,7 @@ const GANGMASTER = 'https://www.gov.uk/government/publications/how-to-check-if-a
 export default {
   id: 'agency', name: 'RecruiterData', slug: 'recruiterdata', url: 'https://recruiterdata.co.uk', email: 'hello@recruiterdata.co.uk',
   optix: 'AgencyOptix', optixUrl: 'https://agencyoptix.co.uk', color: '#a855f7',
+  live: false, // preview: noindex everywhere. Set true (and add the custom domain in Cloudflare) to go live
 
   // temporary staffing agencies by code, plus recruitment names with an agency or HR code (or none)
   match: {

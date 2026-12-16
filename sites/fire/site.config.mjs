@@ -5,6 +5,7 @@ import { allNations, accreditations, services } from '../_shared.mjs';
 export default {
   id: 'fire', name: 'FireSafetyData', slug: 'firesafetydata', url: 'https://firesafetydata.co.uk', email: 'hello@firesafetydata.co.uk',
   optix: 'FireOptix', optixUrl: 'https://fireoptix.co.uk', color: '#ea580c',
+  live: false, // preview: noindex everywhere. Set true (and add the custom domain in Cloudflare) to go live
 
   match: {
     sic: [],

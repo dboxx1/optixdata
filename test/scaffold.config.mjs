@@ -25,7 +25,7 @@ export default {
   areas,
   naics: {sic: '43991', naics: '238990', description: 'Scaffold erection contractor'},
   calc,
-  pageCap: 1e9,
+  pageCap: 1e9, live: true,
   apiQs: ['Which scaffolding firms in Leeds changed owner this year?', 'Which NASC-named scaffolders in the North West do temporary roofs?', 'Which scaffolders in Wales have the most staff?', 'Which scaffolding firms were bought by a company in November?'],
   t: terms,
 };

@@ -7,6 +7,7 @@ const SIA_LICENCE = 'https://www.gov.uk/check-a-private-security-licence';
 export default {
   id: 'secure', name: 'SecurityData', slug: 'securitydata', url: 'https://securitydata.co.uk', email: 'hello@securitydata.co.uk',
   optix: 'SecureOptix', optixUrl: 'https://secureoptix.co.uk', color: '#1e3a8a',
+  live: false, // preview: noindex everywhere. Set true (and add the custom domain in Cloudflare) to go live
 
   // private security by code; guarding names only with a security, staffing or general services code (or none),
   // which keeps out cyber security and IT firms

@@ -1,11 +1,15 @@
 // Cloudflare Worker that serves this site's built static pages (sites/waste/dist/).
 // Workers Builds (connect the optixdata repo, root directory /):
-//   build command:   npm ci && node build.mjs --site waste
+//   build command:   node build.mjs --site waste
 //   deploy command:  npx wrangler deploy --config sites/waste/wrangler.jsonc
+//   non-production branch deploy command:  npx wrangler versions upload --config sites/waste/wrangler.jsonc
+//   to go live: set live: true in site.config.mjs and add the custom domain to this Worker
 //   build watch paths: sites/waste/*, engine/*, build.mjs, package.json
 {
   "name": "wastedata",
   "compatibility_date": "2026-12-01",
+  "workers_dev": true,
+  "preview_urls": true,
   "assets": {
     "directory": "./dist",
     "html_handling": "auto-trailing-slash",
