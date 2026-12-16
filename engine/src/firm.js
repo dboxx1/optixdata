@@ -1,4 +1,5 @@
-// Preview only: draws any firm's page from assets/fd/<shard>.json (the live site has a static page per firm).
+// Draws the page of any firm without a static page from assets/fd/<shard>.json: in the preview, and on a live site
+// that has more firms than its host's file limit allows static pages for.
 (() => {
   const RG = (s, r) => s.replace(/\{reg\}/g, r[0]).replace(/\{regUrl\}/g, r[1]).replace(/\{regLong\}/g, r[2]);
   const C = window.FD, root = document.getElementById('fdyn');
@@ -22,7 +23,7 @@
   const fail = msg => { root.innerHTML = `<div class="wrap"><p style="padding:60px 0">${msg} <a href="${C.dir}">Back to the directory</a></p></div>`; };
   if (!n) return fail('No firm chosen.');
   fetch(C.fd + (hash(n) % C.shards) + '.json').then(r => r.json()).then(all => {
-    const f = all[n]; if (!f) return fail('That firm isn’t in this preview.');
+    const f = all[n]; if (!f) return fail('That firm isn’t in this directory.');
     document.title = `${f.nm}: owners, company details and checks | ${C.name}`;
     const crumb = document.querySelector('.crumbs li[aria-current] span'); if (crumb) crumb.textContent = f.nm;
     const W = f.web, reg = C.reg[f.nat] || C.reg.England, ew = f.nat === 'England' || f.nat === 'Wales';
@@ -78,7 +79,7 @@
       + `<section class="card"><header><h2 style="font-size:16px">Before you hire ⟪a_pro⟫</h2></header><ul class="tips">${RG('⟪tipsJs⟫', reg)}</ul></section>`
       + `<section class="card"><header><h2 style="font-size:16px">Is this your firm?</h2></header><p>Claim this listing to add your website, services, accreditations and logo, or tell us if something is wrong. <a href="mailto:${C.email}?subject=${encodeURIComponent('Claim listing: ' + f.nm + ' (' + f.n + ')')}">Email ${esc(C.email)}</a></p></section>`
       + `<section class="card"><header><h2 style="font-size:16px">Run ${esc(f.nm)}?</h2></header><p>⟪optixFirmP⟫, from the team behind ${esc(C.name)}. <a href="${C.optix}/?utm_source=⟪slug⟫&amp;utm_medium=referral&amp;utm_campaign=firm" target="_blank" rel="noopener">See ⟪optix⟫ ↗</a></p></section>`
-      + `<section class="card"><header><h2 style="font-size:16px">About this page</h2></header><p class="mute" style="font-size:14px">This preview has full pages for 340 firms; the rest are drawn from the same data like this. On the live site every firm has its own page.</p></section></div></div>${rest ? `<div class="pfull">${rest}</div>` : ''}</div>`;
+      + `<section class="card"><header><h2 style="font-size:16px">About this page</h2></header><p class="mute" style="font-size:14px">${C.note}</p></section></div></div>${rest ? `<div class="pfull">${rest}</div>` : ''}</div>`;
     const sn = document.getElementById('secnav'); if (sn) sn.innerHTML = nav.map(id => `<a href="#${id}">${LBL[id]}</a>`).join('');
     document.dispatchEvent(new Event('fd:ready'));
   }).catch(() => fail('The firm data didn’t load. Refresh to try again.'));

@@ -126,10 +126,27 @@ const BYN = Object.fromEntries(F.map(f => [f.n, f]));
 const rank = f => f.accR * 100 + f.sc * 10 + Math.min(9, Math.floor((f.yrs || 0) / 5));
 const LIVE = F.filter(f => f.stKey !== 'ins' && !f.out);
 const RANKED = [...LIVE].sort((a, z) => rank(z) - rank(a) || (a.inc || '9').localeCompare(z.inc || '9') || a.nm.localeCompare(z.nm));
-// The claude.ai preview holds at most 512 files, so it builds pages for the best-documented firms only. Production builds every firm.
+// The claude.ai preview holds at most 512 files, so it builds pages for the best-documented firms only. Production builds
+// every live firm, unless that would pass the host's file limit (CFG.fileCap: Cloudflare Workers allow 20,000 files on
+// the free plan, 100,000 on paid; FILE_CAP overrides it). Then the best-documented firms get static pages, the rest
+// open in one data-driven firm page (firm/?n=), and the build says how many.
 const PREVIEW_FIRMS = 340, PREVIEW_TOWNS = 48;
-const PAGED = new Set(MODE === 'prod' ? LIVE : RANKED.filter(f => f.stKey === 'ok').map(f => [f, rank(f) + (f.web ? 150 : 0) + (f.fin.length ? 40 : 0)]).sort((a, z) => z[1] - a[1]).slice(0, PREVIEW_FIRMS).map(x => x[0]));
+const BADGE_MIN = 5;
+// badges are made for firms whose website we've found: they're the ones that can show one (and it keeps the file count down)
+const hasBadge = f => f.sc >= BADGE_MIN && !!f.web;
+const docScore = f => rank(f) + (f.web ? 150 : 0) + (f.fin.length ? 40 : 0);
+const FILE_CAP = +(process.env.FILE_CAP || CFG.fileCap || 19500);
+const pickPaged = () => {
+  if (MODE !== 'prod') return RANKED.filter(f => f.stKey === 'ok').map(f => [f, docScore(f)]).sort((a, z) => z[1] - a[1]).slice(0, PREVIEW_FIRMS).map(x => x[0]);
+  const cost = f => 1 + (hasBadge(f) ? 2 : 0), budget = FILE_CAP - 2500; // the rest: towns, regions, editions, datasets, assets
+  if (LIVE.reduce((s, f) => s + cost(f), 0) <= budget) return LIVE;
+  const out = []; let used = 0;
+  for (const f of [...LIVE].sort((a, z) => docScore(z) - docScore(a))) { if (used + cost(f) > budget) break; out.push(f); used += cost(f); }
+  return out;
+};
+const PAGED = new Set(pickPaged());
 const hasPage = f => PAGED.has(f);
+const DYN = MODE === 'preview' || PAGED.size < LIVE.length; // some live firms are drawn by the data-driven page
 // towns: by registered office post town; spelling variants (Stoke-on-Trent, Stoke on Trent) share the commonest spelling
 { const key = t => t.toLowerCase().replace(/[-\s]+/g, ' '), by = {};
   for (const f of F) if (f.town) ((by[key(f.town)] ||= {})[f.town] = (by[key(f.town)][f.town] || 0) + 1);
@@ -181,9 +198,6 @@ const CHECKS = [
   ['age', 'Trading for 3 years or more', f => f.inc ? `Incorporated ${longD(f.inc)}, ${ageTxt(f.inc)} ago.` : 'No incorporation date on the register.'],
   ['own', 'Owners on record', f => f.own.length ? `${plural(f.own.length, 'person or company', 'people or companies')} with significant control named.` : f.stmt ? 'A statement is filed instead of naming owners.' : 'No people with significant control on record.'],
 ];
-const BADGE_MIN = 5;
-// badges are made for firms whose website we've found: they're the ones that can show one (and it keeps the site under 20,000 files)
-const hasBadge = f => f.sc >= BADGE_MIN && !!f.web;
 const scPill = (sc, long = false) => sc == null ? '<span class="na">\u2014</span>' : `<span class="scp s${sc}" title="${NAME} checks: ${sc} of 6 passed">${long ? `${sc} of 6 passed` : `${sc}/6`}</span>`;
 const BADGE_MONTH = NOW.toLocaleDateString('en-GB', {month:'short', year:'numeric', timeZone:'UTC'});
 const TICK = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg>';
@@ -235,12 +249,12 @@ const asset = f => CFG.fillJs(fs.readFileSync(path.join(ENG, 'src', f), 'utf8'))
 // the menu: one list, used in the header, the side menu, the mobile menu and the footer
 const MENU = [
   ['insights/', 'insights', 'chart', 'Dashboard', 'Market dashboard'],
-  ['directory/', 'dir', 'grid', 'Directory', 'Law firm directory'],
+  ['directory/', 'dir', 'grid', 'Directory', '⟪dirTitle⟫'],
   ...(CFG.calc ? [['calculator/', 'calc', 'calc', 'Cost calculator', '⟪calcMenu⟫']] : []),
   ['regions/', 'regions', 'map', 'Regions', 'Regions and towns'],
   ['rankings/', 'rankings', 'podium', 'Rankings', 'Rankings'],
   ['changes/', 'changes', 'pulse', 'Market moves', 'Market moves'],
-  ['index/', 'index', 'doc', 'Index', 'UK Legal Market Index'],
+  ['index/', 'index', 'doc', 'Index', '⟪indexTitle⟫'],
   ['api/', 'api', 'code', 'API & MCP', 'API and MCP'],
 ];
 const HEAD_MENU = ['insights', 'dir', 'calc', 'regions', 'rankings', 'index', 'api'];
@@ -401,7 +415,7 @@ const kv = pairs => '<dl class="kv">' + pairs.filter(p => p[1]).map(([k, v]) => 
 const statusPill = f => `<span class="pill"><span class="dot${STL[f.stKey][0]}"></span>${esc(stLabel(f))}</span>`;
 // every live firm is clickable: its own page, or in the preview (which can't hold 12,000 pages) one page that draws any firm from data
 const LIVESET = new Set(LIVE);
-const firmHref = (f, L) => hasPage(f) ? L(firmPath(f)) : MODE === 'preview' && LIVESET.has(f) ? L('firm/') + '?n=' + f.n : null;
+const firmHref = (f, L) => hasPage(f) ? L(firmPath(f)) : DYN && LIVESET.has(f) ? L('firm/') + '?n=' + f.n : null;
 const fname = (f, L, cls = 'nm') => firmHref(f, L) ? `<a class="${cls}" href="${firmHref(f, L)}">${esc(f.nm)}</a>` : `<span class="${cls}">${esc(f.nm)}</span>`;
 
 // ---------- a table of firms (town pages) ----------
@@ -437,7 +451,7 @@ function directory() {
     {'@context':'https://schema.org', '@type':'Dataset', '@id':SITE + '/directory/#dataset', name:'UK ⟪firms⟫ on the Companies House register', description:`${LIVE.length} UK ⟪firms⟫ from the Companies House register: company number, type, status, incorporation date, registered office town and postcode, accounts type and filing dates, and people with significant control.`, url:SITE + '/directory/', creator:{'@id':ORG_ID}, publisher:{'@id':ORG_ID}, isAccessibleForFree:true, inLanguage:'en-GB', dateModified:ISO, spatialCoverage:{'@type':'Place', name:'United Kingdom'}, license:'https://www.nationalarchives.gov.uk/doc/open-government-licence/version/3/', isBasedOn:['https://download.companieshouse.gov.uk/en_output.html']}];
   return page({dash:true, side, p:'directory/', depth, crumbs:[['⟪Firms⟫']], title:`UK ⟪firm⟫ directory: ${gb(LIVE.length)} ⟪pros⟫ with Companies House records`, desc:`Search ${gb(LIVE.length)} UK ⟪firms⟫ by name, town, postcode or company number. Status, owners, accounts and six checks for each, from Companies House.`, active:'dir', body, ld,
     scripts:`<script>{const a=document.getElementById('sapply');a&&a.addEventListener('click',()=>{if(window.sdFilters)sdFilters(false);document.getElementById('register').scrollIntoView({block:'start'})})}</script>
-<script>window.SD={data:'${L('assets/firms.json')}',firm:${JSON.stringify(MODE === 'prod' ? ['/firms/', '/'] : ['../firms/', '/index.html'])},dyn:${JSON.stringify(MODE === 'preview' ? '../firm/index.html?n=' : '')},areas:${JSON.stringify(AREA)},regions:${JSON.stringify(REGIONS)},name:'${NAME}'}</script>\n<script src="${L('assets/dir.js')}"></script>`});
+<script>window.SD={data:'${L('assets/firms.json')}',firm:${JSON.stringify(MODE === 'prod' ? ['/firms/', '/'] : ['../firms/', '/index.html'])},dyn:${JSON.stringify(!DYN ? '' : MODE === 'prod' ? '/firm/?n=' : '../firm/index.html?n=')},areas:${JSON.stringify(AREA)},regions:${JSON.stringify(REGIONS)},name:'${NAME}'}</script>\n<script src="${L('assets/dir.js')}"></script>`});
 }
 
 // ---------- home ----------
@@ -503,7 +517,7 @@ function home() {
 <p class="live"><i></i>Register snapshot ${esc(SYNC)}</p>
 <h1>Every UK ⟪firm⟫, checked against the register</h1>
 <p class="lede">${gb(LIVE.length)} ⟪firms⟫ from Companies House, with who owns them, how long they\u2019ve traded, whether their filings are on time and six plain checks for each.</p>
-<form class="hsearch" action="${L('directory/')}" method="get" role="search" id="hs" data-idx="${L('assets/firms.json')}" data-dir="${L('directory/')}" data-firm="${MODE === 'prod' ? '/firms/' : 'firms/'}" data-end="${MODE === 'prod' ? '/' : '/index.html'}" data-dyn="${MODE === 'preview' ? 'firm/index.html?n=' : ''}"><label class="search" for="hq">${SEARCH_ICON}<span hidden>Search</span><input id="hq" name="q" type="search" placeholder="Firm name, company number, town or postcode" autocomplete="off" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="hsug"></label><button class="btn" type="submit">Search</button><ul class="hsug" id="hsug" role="listbox" hidden></ul></form>
+<form class="hsearch" action="${L('directory/')}" method="get" role="search" id="hs" data-idx="${L('assets/firms.json')}" data-dir="${L('directory/')}" data-firm="${MODE === 'prod' ? '/firms/' : 'firms/'}" data-end="${MODE === 'prod' ? '/' : '/index.html'}" data-dyn="${!DYN ? '' : MODE === 'prod' ? '/firm/?n=' : 'firm/index.html?n='}"><label class="search" for="hq">${SEARCH_ICON}<span hidden>Search</span><input id="hq" name="q" type="search" placeholder="Firm name, company number, town or postcode" autocomplete="off" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="hsug"></label><button class="btn" type="submit">Search</button><ul class="hsug" id="hsug" role="listbox" hidden></ul></form>
 <div class="try"><span>Try</span>${tryQ.map(t => `<button type="button" data-q="${esc(t)}">${esc(t)}</button>`).join('')}</div>
 </div>
 <dl class="h2stats"><div><dt>⟪Firms⟫</dt><dd>${gb(LIVE.length)}</dd></div><div><dt>Towns</dt><dd>${gb(TOWN_LIST.length)}</dd></div><div><dt>Owners on record</dt><dd>${gb(LIVE.reduce((s, f) => s + f.own.length, 0))}</dd></div><div><dt>${LIVE.some(f => f.web) ? 'Websites found' : 'Towns'}</dt><dd>${gb(LIVE.some(f => f.web) ? LIVE.filter(f => f.web).length : TOWN_LIST.length)}</dd></div><div><dt>Pass all 6 checks</dt><dd>${gb(all6)}</dd></div></dl>
@@ -550,7 +564,7 @@ const WEB0 = LIVE.map(f => f.web && f.web.first).filter(Boolean).sort()[0] || IS
 function trendsData(L) {
   const days = (a, b) => (Date.parse(b) - Date.parse(a)) / 864e5, idx = new Map(), firms = [], ev = [];
   // a firm's link is stored as its slug (a page), #number (a drawn page, preview only) or '' (no page)
-  const fk = f => hasPage(f) ? f.slug : MODE === 'preview' && LIVESET.has(f) ? '#' + f.n : '';
+  const fk = f => hasPage(f) ? f.slug : DYN && LIVESET.has(f) ? '#' + f.n : '';
   const fi = f => { if (!idx.has(f)) { idx.set(f, firms.length); firms.push([f.nm, fk(f), f.town || '', f.region ? REGIONS.indexOf(f.region) : -1]); } return idx.get(f); };
   const add = (d, t, f, x = '') => { if (d && d >= TR_FROM && d <= ISO) ev.push([d, t, fi(f), x]); };
   for (const f of LIVE) {
@@ -686,7 +700,7 @@ function insightsPage() {
 }
 
 // ---------- preview only: one page that draws any firm from data ----------
-const SHARDS = 48;
+const SHARDS = Math.max(48, Math.ceil((LIVE.length - PAGED.size) / 400)); // about 400 firms a file
 const shardOf = n => hash(n) % SHARDS;
 const dynData = f => strip({
   n:f.n, nm:f.nm, t:typeOf(f), llp:isLLP(f) ? 1 : 0, st:f.st, sk:f.stKey, inc:f.inc, yrs:f.yrs, town:f.town, nat:f.nation, pc:f.pc, mono:mono(f), icon:iconOf(f),
@@ -701,7 +715,8 @@ const dynData = f => strip({
 function dynFirmPage() {
   const depth = 1, L = linker(depth);
   const body = `<main class="pg hp bpg" id="fdyn"><div class="wrap"><p class="ld" style="padding:60px 0;color:var(--mute)">Loading firm\u2026</p></div></main>`;
-  const cfg = {pk:Object.fromEntries(Object.entries(PK).map(([k, v]) => [k, v[0]])), pmed:Object.fromEntries(Object.keys(PK).map(k => [k, pstat(PRICED, k)]).filter(([, x]) => x.n >= MINP).map(([k, x]) => [k, Math.round(x.med)])), pricing:L('pricing/'), fd:L('assets/firm.js').replace('firm.js', 'fd/'), shards:SHARDS, checks:CHECKS.map(c => c[1]), areas:AREA, accn:ACCN, optix:OPTIX, soc:Object.fromEntries(Object.entries(SOCN).map(([k, v]) => [k, v[0]])), reg:REG, cisrs:CARD, ch:'https://find-and-update.company-information.service.gov.uk/company/', town:Object.fromEntries([...TOWN_PAGED].map(t => [t, L(townPath(t))])), name:NAME, email:EMAIL, about:L('about/'), dir:L('directory/'), badgeMin:BADGE_MIN};
+  const note = MODE === 'preview' ? `This preview has full pages for ${PREVIEW_FIRMS} firms; the rest are drawn from the same data like this. On the live site every firm has its own page.` : `The ${gb(PAGED.size)} best-documented firms have their own pages; the other ${gb(LIVE.length - PAGED.size)} are drawn from the same data like this.`;
+  const cfg = {note, pk:Object.fromEntries(Object.entries(PK).map(([k, v]) => [k, v[0]])), pmed:Object.fromEntries(Object.keys(PK).map(k => [k, pstat(PRICED, k)]).filter(([, x]) => x.n >= MINP).map(([k, x]) => [k, Math.round(x.med)])), pricing:L('pricing/'), fd:L('assets/firm.js').replace('firm.js', 'fd/'), shards:SHARDS, checks:CHECKS.map(c => c[1]), areas:AREA, accn:ACCN, optix:OPTIX, soc:Object.fromEntries(Object.entries(SOCN).map(([k, v]) => [k, v[0]])), reg:REG, cisrs:CARD, ch:'https://find-and-update.company-information.service.gov.uk/company/', town:Object.fromEntries([...TOWN_PAGED].map(t => [t, L(townPath(t))])), name:NAME, email:EMAIL, about:L('about/'), dir:L('directory/'), badgeMin:BADGE_MIN};
   return page({dash:true, side:['On this page', acc('list', 'On this page', '<div class="slist"><nav class="secnav" id="secnav" aria-label="On this page"></nav></div>')], p:'firm/', depth, title:`⟪Firm⟫ details | ${NAME}`, desc:'Company details, owners, filings and checks for a UK ⟪firm⟫, from Companies House.', active:'dir', body, robots:'noindex', crumbs:[['Directory', 'directory/'], ['Firm']],
     scripts:`<script>window.FD=${JSON.stringify(cfg).replace(/</g, '\\u003c')}</script><script src="${L('assets/firm.js')}"></script><script>document.addEventListener('fd:ready',()=>${SECNAV_JS.replace(/^<script>/, '').replace(/<\/script>$/, '')})</script>`});
 }
@@ -1478,7 +1493,7 @@ for (const x of DATASETS) put(dataPath(x.s) + 'index.html', dataPage(x));
 put('explorer/index.html', explorerPage());
 put('assets/explore.json', JSON.stringify(exploreData()));
 put('assets/explore.js', asset('explore.js'));
-if (MODE === 'preview') {
+if (DYN) {
   const sh = Array.from({length: SHARDS}, () => ({}));
   for (const f of LIVE) if (!hasPage(f)) sh[shardOf(f.n)][f.n] = dynData(f);
   sh.forEach((m, i) => put(`assets/fd/${i}.json`, JSON.stringify(m)));
@@ -1496,4 +1511,5 @@ if (MODE === 'prod') {
 }
 const nPages = fs.readdirSync(OUT, {recursive:true}).filter(f => f.endsWith('.html')).length;
 const nFiles = fs.readdirSync(OUT, {recursive:true}).filter(f => fs.statSync(path.join(OUT, f)).isFile()).length;
-console.log(`${MODE}: wrote ${nPages} pages (${nFiles} files) to ${OUT}/ from ${F.length} firms, ${LIVE.length} live, ${TOWN_PAGED.size} town pages`);
+console.log(`${CFG.id} ${MODE}: wrote ${nPages} pages (${nFiles} files) to ${OUT}/ from ${F.length} firms, ${LIVE.length} live, ${TOWN_PAGED.size} town pages${MODE === 'prod' && DYN ? `; ${gb(LIVE.length - PAGED.size)} firms use the data-driven page (file cap ${gb(FILE_CAP)})` : ''}`);
+if (MODE === 'prod' && nFiles > FILE_CAP) console.warn(`warning: ${nFiles} files is over the file cap of ${FILE_CAP}`);
