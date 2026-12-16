@@ -22,13 +22,23 @@ The names and `.co.uk` domains are working names. **I haven't checked whether th
 - **`engine/`**: the site builder. It started as ScaffoldData's `build.mjs` (ported from SolicitorData), so every section is here: directory, firm pages, towns, regions, rankings, consolidation, borrowing, market moves, the monthly Market Index, datasets, Data Explorer, API & MCP, badges and the dashboard. Industry wording is held in `⟪tokens⟫`, and everything specific to an industry comes from the site's config.
 - **`sites/<id>/site.config.mjs`**: one file per industry. It sets who's in (SIC codes and name rules), the wording (nouns, which regulator to check with, tips, about-page limits), accreditations and services the crawler looks for, brand colour and the Optix call to action. Every site has its own `data/` and `wrangler.jsonc`.
 - **`build.mjs`**: fills the engine's tokens with one site's wording and builds it. `node build.mjs --site care` writes `sites/care/dist/`. Add `--preview` for a claude.ai preview build, or `--snapshot` to save the month's Index figures. With no data yet, it writes a holding page so deploys don't fail.
-- **`tools/ch-pull.mjs`**: **one** pass over the Companies House company file (about 500 MB) and the owners file sorts every company into every site it belongs to. A company can be in more than one site. The accounts pull also reads each file once for all sites, and the charges pull shares reads between sites.
+- **`tools/ch-pull.mjs`**: **one** pass over the Companies House company file (about 500 MB) and the owners file sorts every company into every site it belongs to. A company can be in more than one site. The accounts pull also reads each file once for all sites. Registers of charges come from the Companies House API, each site with its own key, in parallel jobs (see below).
 
 ScaffoldData and SolicitorData stay in their own repos for now. `test/scaffold.config.mjs` describes ScaffoldData as an engine config, and `test/parity.sh` proves the engine builds ScaffoldData exactly as its own repo does. The only differences are the engine fixes listed in the commit log.
 
 ## First run
 
-1. **Add the `CH_API_KEY` secret** (Settings → Secrets → Actions). It's the same free Companies House API key ScaffoldData uses, for registers of charges. Without it the charges step is skipped.
+1. **Add each site's Companies House API key as a secret** (Settings → Secrets and variables → Actions), for registers of charges. Each site has its own live application on the Companies House developer hub (CareData, HaulageData, ...), each with one REST key called "<Site> charges". Copy each key into the secret named for the site:
+
+   | Site | Secret | Site | Secret |
+   |---|---|---|---|
+   | CareData | `CH_API_KEY_CARE` | CleaningData | `CH_API_KEY_CLEAN` |
+   | HaulageData | `CH_API_KEY_FLEET` | FacilitiesData | `CH_API_KEY_FACILITY` |
+   | BuilderData | `CH_API_KEY_BUILD` | FireSafetyData | `CH_API_KEY_FIRE` |
+   | WasteData | `CH_API_KEY_WASTE` | LettingsData | `CH_API_KEY_PROPERTY` |
+   | RecruiterData | `CH_API_KEY_AGENCY` | SecurityData | `CH_API_KEY_SECURE` |
+
+   Each site reads its charges in its own job, at about 500 requests every 5 minutes (the limit is 600 per key), for up to 50 minutes a night. The tool also waits whenever Companies House says fewer than 60 requests are left in the window. A site with no key of its own falls back to `CH_API_KEY`; with neither, its charges are skipped. Companies House bans applications that try to get round the limit, so keep one key per site and don't raise the request rate.
 2. **Run "Companies House data"** from the Actions tab. The first run downloads both bulk files and fills every `sites/*/data/`, so allow up to two hours. After that it runs nightly at 03:23.
 3. Optionally run **"Accounts backfill"** to read the last 36 months of filed accounts, and **"Firm websites"** to find each firm's site. The websites job runs weekly on Sundays anyway.
 4. **Cloudflare** (Optix account): each site is a Worker connected to this repo (Workers Builds), named after its slug (`caredata`, `haulagedata`, ...). Its settings are at the top of `sites/<id>/wrangler.jsonc`.

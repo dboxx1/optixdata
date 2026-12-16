@@ -1,6 +1,9 @@
 // Reads each firm's register of charges (secured borrowing) from the Companies House public API, site by site
 // (every site, or the ones named with --site), stopping after CHARGES_MINUTES (default 45) so the nightly job ends on time.
-// Needs a free API key from https://developer.company-information.service.gov.uk/ in CH_API_KEY; without one it does nothing.
+// Each site has its own Companies House application and key (CareData, HaulageData, ...) in CH_API_KEY_<SITE ID>,
+// e.g. CH_API_KEY_CARE, so each stays inside its own limit of 600 requests every 5 minutes. CH_API_KEY is the
+// fallback for a site with no key of its own. A site with neither is skipped. In GitHub Actions each site runs in
+// its own job (see companies-house.yml), so the keys aren't all used from one machine.
 //
 // Kept for each charge: date created, date satisfied, status, the kind of charge and who holds it.
 // Holders are kept only when they're organisations (banks, lenders, landlords' companies). A charge held by
@@ -10,15 +13,14 @@
 // plus a rolling slice of the rest so every firm is re-read every few months.
 // Pension-scheme trustees and other named people are not named.
 //
-//   CH_API_KEY=... node tools/charges-pull.mjs            fetch what's due
-//   CH_API_KEY=... node tools/charges-pull.mjs --max 50   fetch at most 50 firms (testing)
+//   CH_API_KEY_CARE=... node tools/charges-pull.mjs --site care            fetch what's due
+//   CH_API_KEY_CARE=... node tools/charges-pull.mjs --site care --max 50   fetch at most 50 firms (testing)
 
 import fs from 'node:fs';
 import path from 'node:path';
 import { sites, readJson } from './sites.mjs';
 
-const KEY = process.env.CH_API_KEY;
-if (!KEY) { console.error('charges: no CH_API_KEY, skipping'); process.exit(0); }
+const keyFor = id => process.env['CH_API_KEY_' + id.toUpperCase()] || process.env.CH_API_KEY || '';
 const args = process.argv.slice(2);
 const MAX = +(args[args.indexOf('--max') + 1] || 0) || Infinity;
 const DEADLINE = Date.now() + (+process.env.CHARGES_MINUTES || 45) * 60000;
@@ -43,12 +45,16 @@ function kindOf(c) {
 }
 const ST = {outstanding:'o', 'fully-satisfied':'s', satisfied:'s', 'part-satisfied':'p'};
 
-const auth = 'Basic ' + Buffer.from(KEY + ':').toString('base64');
 const sleep = ms => new Promise(r => setTimeout(r, ms));
+let auth = '';
 async function get(url) {
   for (let i = 0; i < 3; i++) {
     const r = await fetch(url, { headers: { Authorization: auth } });
     if (r.status === 429) { log('rate limited, waiting 5 minutes'); await sleep(300000); continue; }
+    if (r.status === 401) throw new Error('the API key was refused (401): check this site\'s CH_API_KEY_ secret');
+    // stay well inside 600 per 5 minutes: if under 60 are left in this window, wait for it to reset
+    const left = +r.headers.get('x-ratelimit-remain'), reset = +r.headers.get('x-ratelimit-reset');
+    if (left >= 0 && left < 60 && reset) { const ms = reset * 1000 - Date.now() + 2000; if (ms > 0 && ms < 310000) { log(`${left} requests left in this window, waiting ${Math.round(ms / 1000)}s`); await sleep(ms); } }
     if (r.status === 404) return null;
     if (!r.ok) throw new Error(`${r.status} ${url}`);
     return r.json();
@@ -57,7 +63,12 @@ async function get(url) {
 }
 
 const read = {}; // firms read this run, shared between sites (a firm can be in more than one)
-for (const S of (await sites(args)).filter(S => fs.existsSync(path.join(S.data, 'firms.json')))) {
+const todo = (await sites(args)).filter(S => fs.existsSync(path.join(S.data, 'firms.json')));
+if (!todo.some(S => keyFor(S.id))) { log('charges: no API key for', todo.map(S => S.id).join(', ') || 'any site', '- skipping'); process.exit(0); }
+for (const S of todo) {
+const key = keyFor(S.id);
+if (!key) { log(S.id + ': no CH_API_KEY_' + S.id.toUpperCase() + ' (or CH_API_KEY), skipping'); continue; }
+auth = 'Basic ' + Buffer.from(key + ':').toString('base64');
 const FILE = path.join(S.data, 'charges.json');
 const firms = readJson(path.join(S.data, 'firms.json'), []);
 const have = readJson(FILE, {});
