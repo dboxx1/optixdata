@@ -68,6 +68,7 @@
     const co = kvMap(sec('company')), wk = kvMap(sec('web'));
     const addr = co['Registered office'] ? txt(co['Registered office']) : '';
     const host = webUrl ? webUrl.replace(/^https?:\/\/(www\.)?/, '').replace(/\/.*$/, '') : '';
+    const telEl = wk['Phone'] && wk['Phone'].querySelector('a[href^="tel:"]'), tel = telEl ? telEl.outerHTML : '';
     const offices = wk['Offices listed'] ? txt(wk['Offices listed']) : '';
     const coNum = co['Company number'] ? co['Company number'].innerHTML : esc(C.n);
     const regName = reg[0], regBtn = 'Check ' + regName;
@@ -143,6 +144,7 @@
 
     const contact = `<section class="fxc fxcon"><header><h2>Contact and details</h2></header><dl class="fxdl">
       ${webUrl ? `<div><dt>Website</dt><dd><a href="${esc(webUrl)}" rel="nofollow noopener" target="_blank">${esc(host)}${I.ext}</a></dd></div>` : ''}
+      ${tel ? `<div><dt>Phone</dt><dd>${tel}</dd></div>` : ''}
       ${addr ? `<div><dt>Registered office</dt><dd>${esc(addr)}</dd></div>` : ''}
       <div><dt>Check with</dt><dd><a href="${esc(regUrl)}" rel="noopener" target="_blank">${esc(regName)}${I.ext}</a></dd></div>
       <div><dt>Company number</dt><dd>${coNum}</dd></div>
