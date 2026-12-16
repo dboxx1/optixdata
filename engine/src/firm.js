@@ -19,7 +19,7 @@ const SOC_SVG = {"facebook": "<svg class=\"si\" viewBox=\"0 0 24 24\" fill=\"cur
   const fmtTel = d => /^02/.test(d) ? d.replace(/^(\d{3})(\d{4})(\d{4})$/, '$1 $2 $3') : /^01(\d1|1)/.test(d) ? d.replace(/^(\d{4})(\d{3})(\d{4})$/, '$1 $2 $3') : /^01/.test(d) ? d.replace(/^(\d{5})(\d+)$/, '$1 $2') : d.replace(/^(\d{4})(\d{3})(\d+)$/, '$1 $2 $3');
   const telA = d => `<a href="tel:+44${d.slice(1)}">${fmtTel(d)}</a>`;
   const kv = rows => '<dl class="kv">' + rows.filter(r => r[1]).map(([k, v]) => `<dt>${esc(k)}</dt><dd>${v}</dd>`).join('') + '</dl>';
-  const STL = {ok:['', 'Active'], od:[' warn', 'Filings overdue'], so:[' warn', 'Strike-off proposed']};
+  const STL = {ok:['', 'Active'], od:[' warn', 'Filings overdue'], so:[' warn', 'Strike-off proposed'], ins:[' off', 'Not trading']};
   const TICK = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg>';
   const CROSS = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 7l10 10M17 7 7 17" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"/></svg>';
   const card = (id, h, right, inner) => `<section class="card" id="${id}"><header><h2 style="font-size:16px">${h}</h2>${right || ''}</header>${inner}</section>`;
@@ -31,7 +31,7 @@ const SOC_SVG = {"facebook": "<svg class=\"si\" viewBox=\"0 0 24 24\" fill=\"cur
     document.title = `${f.nm}: owners, company details and checks | ${C.name}`;
     const crumb = document.querySelector('.crumbs li[aria-current] span'); if (crumb) crumb.textContent = f.nm;
     const W = f.web, reg = C.reg[f.nat] || C.reg.England, ew = f.nat === 'England' || f.nat === 'Wales';
-    const pill = `<span class="pill"><span class="dot${(STL[f.sk] || STL.ok)[0]}"></span>${esc((STL[f.sk] || STL.ok)[1])}</span>`;
+    const pill = `<span class="pill"><span class="dot${(STL[f.sk] || STL.ok)[0]}"></span>${esc(f.sk === 'ins' ? f.st : (STL[f.sk] || STL.ok)[1])}</span>`;
     const mono = `<span class="mono${f.mono.length > 3 ? ' m4' : ''}">${esc(f.mono)}${f.icon ? `<img src="${esc(f.icon)}" alt="" referrerpolicy="no-referrer" onload="if(this.naturalWidth<24){this.remove()}else{this.parentNode.classList.add('hf')}" onerror="this.remove()">` : ''}</span>`;
     const ch = C.ch + f.n;
     let main = '';
@@ -90,7 +90,7 @@ const SOC_SVG = {"facebook": "<svg class=\"si\" viewBox=\"0 0 24 24\" fill=\"cur
     const sk = {ok:'Active on Companies House', od:'Active, filings overdue', so:'Proposal to strike off'}[f.sk] || f.st;
     const nav = ['overview', 'insolvency', 'score', 'web', 'prices', 'money', 'company', 'owners', 'directors', 'regulator'].filter(id => main.includes(`id="${id}"`));
     const LBL = {overview:'Overview', score:'Checks', web:'Website', prices:'Prices', money:'Accounts', company:'Company', owners:'Owners', directors:'Directors', insolvency:'Insolvency', regulator:'Hiring checks'};
-    root.innerHTML = `<header class="phero bhero hb" id="top"><div class="bgrid" aria-hidden="true"></div><div class="wrap"><div class="bh"><div class="bhl"><p class="pk"><i class="k-${f.sk === 'ok' ? 'ok' : f.sk}"></i>${esc(sk)}</p><div class="idb">${mono}<div><h1>${esc(f.nm)}</h1><div class="sub">${[f.llp ? 'LLP' : '⟪Firm⟫', f.town, f.inc && 'since ' + f.inc.slice(0, 4)].filter(Boolean).map(esc).join(' · ')}</div></div></div>`
+    root.innerHTML = `<header class="phero bhero hb" id="top"><div class="bgrid" aria-hidden="true"></div><div class="wrap"><div class="bh"><div class="bhl"><p class="pk"><i class="k-${f.sk === 'ok' ? 'ok' : f.sk === 'ins' ? 'nm' : f.sk}"></i>${esc(sk)}</p><div class="idb">${mono}<div><h1>${esc(f.nm)}</h1><div class="sub">${[f.llp ? 'LLP' : '⟪Firm⟫', f.town, f.inc && 'since ' + f.inc.slice(0, 4)].filter(Boolean).map(esc).join(' · ')}</div></div></div>`
       + `<p class="abt">${esc(f.llp ? `Limited liability partnership registered in ${f.nat}.` : `⟪Firm⟫ at Companies House, based in ${f.town || f.nat}.`)}</p><div class="acts">${W ? `<a class="b1" href="${esc(W.url)}" rel="nofollow noopener" target="_blank">Visit ${esc(W.host)} ↗</a>` : `<a class="b1" href="${ch}" rel="nofollow noopener" target="_blank">View on Companies House ↗</a>`}<a class="b2" href="#regulator">How to check ⟪a_pro⟫</a></div></div>`
       + `<aside class="glance"><h2>At a glance</h2>${glance.map(([k, v]) => `<div><span>${esc(k)}</span><b style="font-weight:500">${v}</b></div>`).join('')}</aside></div></div><div class="pbar"><dl class="pstats wrap">${stats.map(([v, l]) => `<div><dt>${esc(l)}</dt><dd>${esc(v)}</dd></div>`).join('')}</dl></div></header>`
       + `<div class="wrap"><div class="pb"><div class="main">${top}</div><div class="side">`

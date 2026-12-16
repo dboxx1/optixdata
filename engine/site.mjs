@@ -152,6 +152,9 @@ const BYN = Object.fromEntries(F.map(f => [f.n, f]));
 // ranking: bigger accounts first, then checks passed, then the longest record
 const rank = f => f.accR * 100 + f.sc * 10 + Math.min(9, Math.floor((f.yrs || 0) / 5));
 const LIVE = F.filter(f => f.stKey !== 'ins' && !f.out);
+// firms in liquidation, administration, a voluntary arrangement or receivership: not listed anywhere (directory,
+// rankings, towns, explorer, search), but each has a page, reached from Market moves and search engines
+const INSV = F.filter(f => f.stKey === 'ins' && !f.out);
 const RANKED = [...LIVE].sort((a, z) => rank(z) - rank(a) || (a.inc || '9').localeCompare(z.inc || '9') || a.nm.localeCompare(z.nm));
 // The claude.ai preview holds at most 512 files, so it builds pages for the best-documented firms only. Production builds
 // every live firm, unless that would pass the host's file limit (CFG.fileCap: Cloudflare Workers allow 20,000 files on
@@ -166,14 +169,16 @@ const FILE_CAP = +(process.env.FILE_CAP || CFG.fileCap || 19500);
 const pickPaged = () => {
   if (MODE !== 'prod') return RANKED.filter(f => f.stKey === 'ok').map(f => [f, docScore(f)]).sort((a, z) => z[1] - a[1]).slice(0, PREVIEW_FIRMS).map(x => x[0]);
   const cost = f => 1 + (hasBadge(f) ? 2 : 0), budget = FILE_CAP - 2500; // the rest: towns, regions, editions, datasets, assets
-  if (LIVE.reduce((s, f) => s + cost(f), 0) <= budget) return LIVE;
+  const all = LIVE.reduce((s, f) => s + cost(f), 0);
+  // insolvent firms get static pages only with room to spare; otherwise the data-driven page draws them
+  if (all <= budget) return [...LIVE, ...INSV.slice(0, Math.max(0, budget - all))];
   const out = []; let used = 0;
   for (const f of [...LIVE].sort((a, z) => docScore(z) - docScore(a))) { if (used + cost(f) > budget) break; out.push(f); used += cost(f); }
   return out;
 };
 const PAGED = new Set(pickPaged());
 const hasPage = f => PAGED.has(f);
-const DYN = MODE === 'preview' || PAGED.size < LIVE.length; // some live firms are drawn by the data-driven page
+const DYN = MODE === 'preview' || PAGED.size < LIVE.length + INSV.length; // some firms are drawn by the data-driven page
 // towns: by registered office post town; spelling variants (Stoke-on-Trent, Stoke on Trent) share the commonest spelling
 { const key = t => t.toLowerCase().replace(/[-\s]+/g, ' '), by = {};
   for (const f of F) if (f.town) ((by[key(f.town)] ||= {})[f.town] = (by[key(f.town)][f.town] || 0) + 1);
@@ -563,7 +568,7 @@ const WEB0 = LIVE.map(f => f.web && f.web.first).filter(Boolean).sort()[0] || IS
 function trendsData(L) {
   const days = (a, b) => (Date.parse(b) - Date.parse(a)) / 864e5, idx = new Map(), firms = [], ev = [];
   // a firm's link is stored as its slug (a page), #number (a drawn page, preview only) or '' (no page)
-  const fk = f => hasPage(f) ? f.slug : DYN && LIVESET.has(f) ? '#' + f.n : '';
+  const fk = f => hasPage(f) ? f.slug : DYN && (LIVESET.has(f) || (f.stKey === 'ins' && !f.out)) ? '#' + f.n : '';
   const fi = f => { if (!idx.has(f)) { idx.set(f, firms.length); firms.push([f.nm, fk(f), f.town || '', f.region ? REGIONS.indexOf(f.region) : -1]); } return idx.get(f); };
   const add = (d, t, f, x = '') => { if (d && d >= TR_FROM && d <= ISO) ev.push([d, t, fi(f), x]); };
   for (const f of LIVE) {
@@ -1547,7 +1552,7 @@ const fxIndex = () => { if (FXB) return FXB;
 // page's <main>, lays it out and updates the head's title and descriptions and the sidebar's "On this page" list as text.
 const FX_SRC = CFG.fillJs(fs.readFileSync(path.join(ENG, 'src', 'fx.js'), 'utf8'));
 const fxJob = (html, f) => {
-  const p = firmPath(f) + 'index.html', {byN, byTown, bySlug} = fxIndex(), x = byN.get(f.n);
+  const p = firmPath(f) + 'index.html', {byN, byTown, bySlug} = fxIndex(), x = byN.get(f.n) || (f.stKey === 'ins' ? {r:rowOf(f), n:f.n, town:f.town || ''} : null);
   const i0 = html.indexOf('<main'), i1 = html.lastIndexOf('</main>');
   if (!x || i0 < 0 || i1 < 0) return {p, html};
   const depth = firmPath(f).split('/').filter(Boolean).length, L = linker(depth), r = x.r, town = r[3] || '';
@@ -1557,8 +1562,8 @@ const fxJob = (html, f) => {
     areas: String(r[13] || '').split(',').filter(Boolean).map(c => AREA[c] || c)}, BENCH.bench);
   ctx.top = (byTown.get(x.town) || []).filter(y => y !== x).slice(0, 5).map(y => ({r: y.tr, name: y.r[1], href: firmHref(BYN[y.n], L), s: y.s, y: Math.floor(y.y)})).filter(y => y.href);
   const scores = {}; for (const m of html.matchAll(/<a class="mini" href="[^"]*?firms\/([^/"]+)\//g)) { const o = bySlug.get(m[1]); if (o) scores[m[1]] = o.s; }
-  const t = `${r[1]}${town ? ', ' + town : ''}: score ${ctx.score}/100, owners and checks`;
-  const d = `${r[1]}${town ? ' in ' + town : ''} scores ${ctx.score}/100 on ${NAME}${ctx.tr && ctx.tn ? `, #${ctx.tr} of ${ctx.tn.toLocaleString('en-GB')} firms in ${town}` : ''}. Owners, accounts, borrowing, website and register checks from Companies House.`;
+  const t = f.stKey === 'ins' ? `${r[1]}${town ? ', ' + town : ''}: ${f.st.toLowerCase()}, directors and accounts` : `${r[1]}${town ? ', ' + town : ''}: score ${ctx.score}/100, owners and checks`;
+  const d = f.stKey === 'ins' ? `${r[1]}${town ? ' in ' + town : ''} is in ${f.st.toLowerCase().replace(/^in /, '')} at Companies House. Insolvency case dates, directors, owners and filed accounts.` : `${r[1]}${town ? ' in ' + town : ''} scores ${ctx.score}/100 on ${NAME}${ctx.tr && ctx.tn ? `, #${ctx.tr} of ${ctx.tn.toLocaleString('en-GB')} firms in ${town}` : ''}. Owners, accounts, borrowing, website and register checks from Companies House.`;
   return {p, html, i0, i1, ctx, scores, title:esc(t + ' | ' + NAME), desc:esc(d)};
 };
 // lay out every static firm page: in worker threads (one per CPU; FX_WORKERS sets how many, 0 runs it in this thread)
@@ -1583,8 +1588,9 @@ put('assets/rk.js', asset('rk.js'));
 put('assets/trends.js', asset('trends.js'));
 put('assets/trends.json', JSON.stringify(trendsData(linker(1))));
 // directory data: one row per live firm, most useful first
-const ROWS = RANKED.map(f => [hasPage(f) ? f.slug : '', f.nm, f.n, f.town, NAT[f.nation], f.inc || '', f.sc, f.stKey, f.accR, isLLP(f) ? 'L' : 'C', f.pc,
-  [...(f.prev || []).map(x => x.name), ...f.own.map(o => o.name), f.web ? f.web.host : ''].join(' ').toLowerCase(), iconOf(f), f.web && f.web.areas ? f.web.areas.join(',') : '', f.emp ?? '', f.web ? f.web.host : '', f.web && f.web.acc && f.web.acc.length ? 1 : 0, f.region ? REGIONS.indexOf(f.region) : -1]);
+const rowOf = f => [hasPage(f) ? f.slug : '', f.nm, f.n, f.town, NAT[f.nation], f.inc || '', f.sc, f.stKey, f.accR, isLLP(f) ? 'L' : 'C', f.pc,
+  [...(f.prev || []).map(x => x.name), ...f.own.map(o => o.name), f.web ? f.web.host : ''].join(' ').toLowerCase(), iconOf(f), f.web && f.web.areas ? f.web.areas.join(',') : '', f.emp ?? '', f.web ? f.web.host : '', f.web && f.web.acc && f.web.acc.length ? 1 : 0, f.region ? REGIONS.indexOf(f.region) : -1];
+const ROWS = RANKED.map(rowOf);
 put('assets/firms.json', JSON.stringify(ROWS));
 // the ${NAME} Score, town and UK ranks, and benchmarks (src/bench.mjs)
 const BENCH = benchBuild(ROWS, ISO);
@@ -1614,7 +1620,7 @@ put('assets/explore.js', asset('explore.js'));
 put('assets/cols.js', asset('cols.js'));
 if (DYN) {
   const sh = Array.from({length: SHARDS}, () => ({}));
-  for (const f of LIVE) if (!hasPage(f)) sh[shardOf(f.n)][f.n] = dynData(f);
+  for (const f of [...LIVE, ...INSV]) if (!hasPage(f)) sh[shardOf(f.n)][f.n] = dynData(f);
   sh.forEach((m, i) => put(`assets/fd/${i}.json`, JSON.stringify(m)));
   put('firm/index.html', dynFirmPage());
   put('assets/firm.js', asset('fx.js') + '\n' + asset('firm.js'));
@@ -1625,7 +1631,7 @@ for (const t of TOWN_PAGED) put(townPath(t) + 'index.html', townPage(t));
   await fxPool(firms); }
 if (MODE === 'prod') {
   for (const f of F) if (hasPage(f) && hasBadge(f)) { const a = {brand:f.nm, sc:f.sc, min:BADGE_MIN, month:BADGE_MONTH}; put('badge/' + f.slug + '.svg', badgeBar(a)); put('badge/' + f.slug + '-seal.svg', badgeSeal(a)); }
-  const urls = ['', 'directory/', 'insights/', ...(CFG.calc ? ['calculator/'] : []), 'regions/', ...REG_ON.map(regPath), 'rankings/', 'consolidation/', 'borrowing/', ...EDITIONS.map(idxPath), 'api/', 'explorer/', 'data/', ...DATASETS.map(x => dataPath(x.s)), '⟪townslug⟫/', 'changes/', 'about/', ...[...TOWN_PAGED].map(townPath), ...RANKED.filter(f => hasPage(f) && f.stKey !== 'ins' && f.sc >= 3).map(firmPath)];
+  const urls = ['', 'directory/', 'insights/', ...(CFG.calc ? ['calculator/'] : []), 'regions/', ...REG_ON.map(regPath), 'rankings/', 'consolidation/', 'borrowing/', ...EDITIONS.map(idxPath), 'api/', 'explorer/', 'data/', ...DATASETS.map(x => dataPath(x.s)), '⟪townslug⟫/', 'changes/', 'about/', ...[...TOWN_PAGED].map(townPath), ...RANKED.filter(f => hasPage(f) && f.stKey !== 'ins' && f.sc >= 3).map(firmPath), ...INSV.filter(hasPage).map(firmPath)];
   put('sitemap.xml', `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${urls.map(u => `<url><loc>${SITE}/${u}</loc><lastmod>${ISO}</lastmod></url>`).join('\n')}\n</urlset>\n`);
   put('robots.txt', NOINDEX ? 'User-agent: *\nDisallow: /\n' : `User-agent: *\nAllow: /\n\nSitemap: ${SITE}/sitemap.xml\n`);
   put('404.html', page({p:'404.html', depth:0, title:'Page not found', desc:'This page does not exist.', active:'', robots:'noindex', site:true, body:`<section class="gh"><div class="wrap"><h1>Page not found</h1><p class="lede">Try the <a href="/directory/">directory</a> or <a href="/⟪townslug⟫/">⟪pros⟫ by town</a>.</p></div></section>`}));

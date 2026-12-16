@@ -149,7 +149,7 @@
       <div><dt>Check with</dt><dd><a href="${esc(regUrl)}" rel="noopener" target="_blank">${esc(regName)}${I.ext}</a></dd></div>
       <div><dt>Company number</dt><dd>${coNum}</dd></div>
       ${offices ? `<div><dt>Offices listed</dt><dd>${esc(offices)}</dd></div>` : ''}
-      ${town ? `<div><dt>Town</dt><dd>${townLink}${C.tn ? ` <small>${gb(C.tn)} firms</small>` : ''}</dd></div>` : ''}
+      ${town ? `<div><dt>Town</dt><dd>${townLink}${C.tn ? ` <small>${gb(C.tn)} firm${C.tn === 1 ? '' : 's'}</small>` : ''}</dd></div>` : ''}
     </dl>${acts('col')}</section>`;
 
     const law = `<section class="fxlaw"><p class="fxk">For ⟪pros⟫</p><h3>Run ${esc(name)}?</h3><p>⟪optixFirmP⟫, from the team behind ⟪name⟫.</p><a class="fxbtn pri" href="${OPTIX}/?utm_source=⟪slug⟫&amp;utm_medium=referral&amp;utm_campaign=firm" rel="noopener" target="_blank">See ⟪optix⟫${I.ext}</a></section>`;
@@ -203,13 +203,15 @@
 
     // ---- assemble
     const has = id => !!sec(id);
+    // a firm in liquidation, administration or the like: no Score, market position or promo, the insolvency card first
+    const insolvent = pkKind === 'nm' || pkKind === 'ins' || has('insolvency');
     const tabs = [['overview', 'Overview'], ['insolvency', 'Insolvency'], ['fxscore', 'Score'], ['score', 'Checks'], ['web', 'Website'], ['market', 'Market'], ['money', 'Accounts'], ['company', 'Company'], ['owners', 'Owners'], ['directors', 'Directors'], ['charges', 'Borrowing'], ['history', 'Timeline'], ['faq', 'FAQ'], ['data', 'Data']]
-      .filter(([id]) => ['fxscore', 'market', 'data'].includes(id) || has(id));
+      .filter(([id]) => (['fxscore', 'market'].includes(id) ? !insolvent : id === 'data') || has(id));
     const tabsHtml = `<nav class="fxtabs" aria-label="On this page"><div class="fxw">${tabs.map(([id, l]) => `<a href="#${id}">${l}</a>`).join('')}</div></nav>`;
     const sameHtml = side.same ? card(side.same) : '';
     const tipsHtml = side.tips ? card(side.tips) : '';
-    const consumer = `<div class="fxw fxgrid"><div class="fxcol">${scoreHtml}${card(sec('overview'))}${card(sec('insolvency'))}${card(sec('score'))}${card(sec('web'))}${card(sec('regulator'))}</div><aside class="fxrail">${contact}${tipsHtml}${law}${sameHtml}</aside></div>`;
-    const analyst = `<div class="fxw fxan"><div class="fxsh"><p class="fxk">For analysts and researchers</p><h2>Company data and market position</h2></div>${market}${card(sec('money'))}${card(sec('company'))}${card(sec('owners'))}${card(sec('directors'))}${card(sec('charges'))}${card(sec('history'))}</div>`;
+    const consumer = `<div class="fxw fxgrid"><div class="fxcol">${insolvent ? card(sec('insolvency')) : scoreHtml}${card(sec('overview'))}${insolvent ? '' : card(sec('insolvency'))}${card(sec('score'))}${card(sec('web'))}${card(sec('regulator'))}</div><aside class="fxrail">${contact}${tipsHtml}${insolvent ? '' : law}${sameHtml}</aside></div>`;
+    const analyst = `<div class="fxw fxan"><div class="fxsh"><p class="fxk">For analysts and researchers</p><h2>Company data and market position</h2></div>${insolvent ? '' : market}${card(sec('money'))}${card(sec('company'))}${card(sec('owners'))}${card(sec('directors'))}${card(sec('charges'))}${card(sec('history'))}</div>`;
     const tail = `<div class="fxw fxtail">${card(sec('faq'))}${dataHtml}${topHtml}${relHtml}${pnHtml}</div>`;
     const bar2 = `<div class="fxmbar">${webUrl ? `<a class="fxbtn pri" href="${esc(webUrl)}" rel="nofollow noopener" target="_blank">Visit website</a>` : ''}<a class="fxbtn${webUrl ? '' : ' pri'}" href="${esc(regUrl)}" rel="noopener" target="_blank">Check ${esc(regName)}</a></div>`;
     main.innerHTML = heroHtml + tabsHtml + consumer + analyst + tail + bar2;
