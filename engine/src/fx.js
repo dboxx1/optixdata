@@ -154,7 +154,7 @@
       ${town ? `<div><dt>Town</dt><dd>${townLink}${C.tn ? ` <small>${gb(C.tn)} firm${C.tn === 1 ? '' : 's'}</small>` : ''}</dd></div>` : ''}
     </dl>${acts('col')}</section>`;
 
-    const law = `<section class="fxlaw"><p class="fxk">For ⟪pros⟫</p><h3>Run ${esc(name)}?</h3><p>⟪optixFirmP⟫, from the team behind ⟪name⟫.</p><a class="fxbtn pri" href="${OPTIX}/?utm_source=⟪slug⟫&amp;utm_medium=referral&amp;utm_campaign=firm" rel="noopener" target="_blank">See ⟪optix⟫${I.ext}</a></section>`;
+    const law = '⟪promoOn⟫' !== '1' ? '' : `<section class="fxlaw"><p class="fxk">For ⟪pros⟫</p><h3>Run ${esc(name)}?</h3><p>⟪optixFirmP⟫, from the team behind ⟪name⟫.</p><a class="fxbtn pri" href="${OPTIX}/?utm_source=⟪slug⟫&amp;utm_medium=referral&amp;utm_campaign=firm" rel="noopener" target="_blank">See ⟪optix⟫${I.ext}</a></section>`;
 
     // Market position: the analyst's view
     const yn = v => v ? `<span class="fxy">${I.tick}Yes</span>` : `<span class="fxn">${I.dash}No</span>`;

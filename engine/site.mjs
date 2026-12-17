@@ -22,6 +22,9 @@ const NAME = CFG.name, EMAIL = CFG.email;
 // preview stays out of search engines (NOINDEX=1 or 0 overrides either way)
 const NOINDEX = process.env.NOINDEX ? process.env.NOINDEX === '1' : !CFG.live;
 const OPTIX = CFG.optixUrl;
+// Links and promos for the sister Optix brand (footer, firm pages, calculator, About). Off unless a site's config sets
+// promo: true (Joel, 17 Dec 2026: take them off for the time being).
+const PROMO = CFG.promo === true;
 const read = f => JSON.parse(fs.readFileSync(f, 'utf8'));
 const SRC = read('data/source.json');
 const RAW = read('data/firms.json');
@@ -325,7 +328,7 @@ const nav = (L, active) => `<header class="nav"><div class="wrap">
 ${MENU.map(([u, , , , l]) => `<a href="${L(u)}">${esc(l)} <span aria-hidden="true">\u203A</span></a>`).join('')}<a href="${L('about/')}">About the data <span aria-hidden="true">\u203A</span></a>
 <p class="nh">Biggest towns</p><div class="cats">${TOWN_LIST.filter(([t]) => TOWN_PAGED.has(t)).slice(0, 8).map(([t]) => `<a href="${L(townPath(t))}">⟪Pros⟫ in ${esc(t)} <span aria-hidden="true">\u203A</span></a>`).join('')}</div>
 </div></nav></header>`;
-const footer = () => `<footer class="foot"><div class="wrap"><span>© ${NOW.getUTCFullYear()} ${NAME}. Company data from Companies House, licensed under the Open Government Licence v3.0. Facts only: not a recommendation, and not an accreditation register. Sister site of <a href="${OPTIX}">⟪optix⟫</a>.</span></div></footer>`;
+const footer = () => `<footer class="foot"><div class="wrap"><span>© ${NOW.getUTCFullYear()} ${NAME}. Company data from Companies House, licensed under the Open Government Licence v3.0. Facts only: not a recommendation, and not an accreditation register.${PROMO ? ` Sister site of <a href="${OPTIX}">⟪optix⟫</a>.` : ''}</span></div></footer>`;
 const ORG_ID = SITE + '/#org', WEB_ID = SITE + '/#website';
 const graphLD = ({canon, title, desc, main, crumbs}) => ld => {
   const nodes = ld.map(({['@context']: _, ...n}) => n);
@@ -900,7 +903,7 @@ function dynFirmPage() {
   const depth = 1, L = linker(depth);
   const body = `<main class="pg hp bpg" id="fdyn"><div class="wrap"><p class="ld" style="padding:60px 0;color:var(--mute)">Loading firm\u2026</p></div></main>`;
   const note = MODE === 'preview' ? `This preview has full pages for ${PREVIEW_FIRMS} firms; the rest are drawn from the same data like this. On the live site every firm has its own page.` : `The ${gb(PAGED.size)} best-documented firms have their own pages; the other ${gb(LIVE.length - PAGED.size)} are drawn from the same data like this.`;
-  const cfg = {note, pk:Object.fromEntries(Object.entries(PK).map(([k, v]) => [k, v[0]])), pmed:Object.fromEntries(Object.keys(PK).map(k => [k, pstat(PRICED, k)]).filter(([, x]) => x.n >= MINP).map(([k, x]) => [k, Math.round(x.med)])), pricing:L('pricing/'), fd:L('assets/firm.js').replace('firm.js', 'fd/'), shards:SHARDS, checks:CHECKS.map(c => c[1]), areas:AREA, accn:ACCN, optix:OPTIX, soc:Object.fromEntries(Object.entries(SOCN).map(([k, v]) => [k, v[0]])), reg:REG, cisrs:CARD, ch:'https://find-and-update.company-information.service.gov.uk/company/', town:Object.fromEntries([...TOWN_PAGED].map(t => [t, L(townPath(t))])), name:NAME, email:EMAIL, about:L('about/'), dir:L('directory/'), badgeMin:BADGE_MIN};
+  const cfg = {note, pk:Object.fromEntries(Object.entries(PK).map(([k, v]) => [k, v[0]])), pmed:Object.fromEntries(Object.keys(PK).map(k => [k, pstat(PRICED, k)]).filter(([, x]) => x.n >= MINP).map(([k, x]) => [k, Math.round(x.med)])), pricing:L('pricing/'), fd:L('assets/firm.js').replace('firm.js', 'fd/'), shards:SHARDS, checks:CHECKS.map(c => c[1]), areas:AREA, accn:ACCN, optix:PROMO ? OPTIX : "", promo:PROMO, soc:Object.fromEntries(Object.entries(SOCN).map(([k, v]) => [k, v[0]])), reg:REG, cisrs:CARD, ch:'https://find-and-update.company-information.service.gov.uk/company/', town:Object.fromEntries([...TOWN_PAGED].map(t => [t, L(townPath(t))])), name:NAME, email:EMAIL, about:L('about/'), dir:L('directory/'), badgeMin:BADGE_MIN};
   return page({dash:true, side:['On this page', acc('list', 'On this page', '<div class="slist"><nav class="secnav" id="secnav" aria-label="On this page"></nav></div>')], p:'firm/', depth, title:`⟪Firm⟫ details | ${NAME}`, desc:'Company details, owners, filings and checks for a UK ⟪firm⟫, from Companies House.', active:'dir', body, robots:'noindex', crumbs:[['Directory', 'directory/'], ['Firm']],
     scripts:`<script>window.FD=${JSON.stringify(cfg).replace(/</g, '\\u003c')}</script><script src="${L('assets/firm.js')}"></script><script>document.addEventListener('fd:ready',()=>${SECNAV_JS.replace(/^<script>/, '').replace(/<\/script>$/, '')})</script>`});
 }
@@ -1094,7 +1097,7 @@ function firmPage(f) {
     `<section class="card"><header><h2 style="font-size:16px">Before you ⟪hire⟫ ⟪a_pro⟫</h2></header><ul class="tips">${R('⟪tipsFirm⟫', f.nation)}</ul>${CFG.calc ? `<p class="note"><a href="${L('calculator/')}">⟪calcCardH⟫</a></p>` : ''}</section>`,
     sameAddr.length ? `<section class="card"><header><h2 style="font-size:16px">Same address</h2></header><p>Other firms registered at this office:</p><div class="chips" style="padding-top:0">${sameAddr.map(x => firmHref(x, L) ? `<a class="chip" href="${firmHref(x, L)}">${esc(x.nm)}</a>` : `<span class="chip">${esc(x.nm)}</span>`).join('')}</div></section>` : '',
     f.town && TOWN_PAGED.has(f.town) ? `<section class="card"><header><h2 style="font-size:16px">⟪Pros⟫ in ${esc(f.town)}</h2></header><p>${gb(TOWNS[f.town].length)} ⟪firms⟫ have a registered office in ${esc(f.town)}. <a href="${L(townPath(f.town))}">See them all</a></p></section>` : '',
-    `<section class="card"><header><h2 style="font-size:16px">Run ${esc(f.nm)}?</h2></header><p>⟪optixFirmP⟫, from the team behind ${NAME}. <a href="${OPTIX}/?utm_source=⟪slug⟫&amp;utm_medium=referral&amp;utm_campaign=firm">See ⟪optix⟫ \u2197</a></p></section>`,
+    PROMO ? `<section class="card"><header><h2 style="font-size:16px">Run ${esc(f.nm)}?</h2></header><p>⟪optixFirmP⟫, from the team behind ${NAME}. <a href="${OPTIX}/?utm_source=⟪slug⟫&amp;utm_medium=referral&amp;utm_campaign=firm">See ⟪optix⟫ \u2197</a></p></section>` : '',
   ].join('');
   const rel = nearby(f);
   if (!PL) { PL = RANKED.filter(hasPage); PL_IX = new Map(PL.map((x, j) => [x, j])); }
@@ -1221,7 +1224,7 @@ function calculatorPage() {
 <section class="card" id="cbreak"><header><h2 id="cbt">How the estimate is made</h2></header><div id="cbd"></div></section>
 <section class="card" id="cfirms"><header><h2 id="cft">⟪Pros⟫ to ask for a quote</h2><span class="mute" id="cfn"></span></header><div class="tblw"><table class="tbl lawt ctbl"><thead><tr><th scope="col">Firm</th><th scope="col">Town</th><th scope="col">Website</th><th scope="col">Names on its site</th></tr></thead><tbody id="crows"><tr><td colspan="4">Loading\u2026</td></tr></tbody></table></div><p class="note">Active firms in the region with a website we\u2019ve confirmed, biggest first. No firm pays to be listed. <a href="${L('directory/')}">All ⟪firms⟫</a></p></section>
 <p class="mute">A rough guide built from published UK cost guides (2026), not a quote. Most quotes cover putting the scaffold up, taking it down and a hire period of four to eight weeks, then charge a weekly rate. Access, ground conditions, height, loading bays, sheeting, alarms and temporary roofs all change the price. A scaffold on a pavement or road needs a council licence; fees vary by council. ${NAME} isn\u2019t paid by any firm listed.</p>
-<a class="ccta" href="${OPTIX}/?utm_source=⟪slug⟫&amp;utm_medium=referral&amp;utm_campaign=calculator"><span><b>Are you ⟪a_pro⟫?</b>Price real jobs from a 3D design and material list with ⟪optix⟫</span><span aria-hidden="true">\u2192</span></a>
+${PROMO ? `<a class="ccta" href="${OPTIX}/?utm_source=⟪slug⟫&amp;utm_medium=referral&amp;utm_campaign=calculator"><span><b>Are you ⟪a_pro⟫?</b>Price real jobs from a 3D design and material list with ⟪optix⟫</span><span aria-hidden="true">\u2192</span></a>` : ''}
 </div></main>`;
   return page({dash:true, side, p, depth, title:'Scaffolding cost calculator: UK scaffolding prices by job, size and hire length', desc:`How much scaffolding costs in the UK: a rough guide for a house front, full wrap, gable or chimney, by storeys, size, hire weeks and region, plus ⟪pros⟫ to ask for quotes.`, active:'calc', body, crumbs:[['Cost calculator']],
     scripts:`<script>window.FC=${JSON.stringify(cfg).replace(/</g, '\\u003c')}</script><script src="${L('assets/calc.js')}"></script>`});
@@ -1723,8 +1726,8 @@ ${CFG.calc ? `<h2 id="costs">The cost calculator</h2>
 <p>The score isn’t a rating of a firm’s work, its service or its prices. A new firm can do excellent work and still score lower because it hasn’t traded for long. ⟪scoreCheck⟫</p>
 <h2 id="corrections">Corrections and listings</h2>
 <p>If something is wrong, it’s usually wrong on Companies House too, and updating the register fixes it here at the next refresh. To add your website, services, accreditations or logo, or to ask about anything else, email <a href="mailto:${EMAIL}">${EMAIL}</a>. No firm pays to be listed, and nothing here is a recommendation.</p>
-<h2 id="optix">⟪optix⟫</h2>
-<p>${NAME} is run by the team behind <a href="${OPTIX}">⟪optix⟫</a>, ⟪optixAbout⟫. The directory treats every firm the same, whether or not it uses ⟪optix⟫.</p>
+${PROMO ? `<h2 id="optix">⟪optix⟫</h2>
+<p>${NAME} is run by the team behind <a href="${OPTIX}">⟪optix⟫</a>, ⟪optixAbout⟫. The directory treats every firm the same, whether or not it uses ⟪optix⟫.</p>` : ''}
 </div></div></main>`;
   return page({dash:true, p:'about/', depth, title:`About ${NAME}: where the data comes from`, desc:`How ${NAME} lists UK ⟪firms⟫ from Companies House⟪aboutDesc⟫`, active:'about', body, crumbs:[['About the data']]});
 }

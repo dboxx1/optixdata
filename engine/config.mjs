@@ -90,6 +90,7 @@ export async function loadSite(file) {
     ...c,
   };
   site.t = {...(c.words ? defaultTerms(site) : {}), ...(c.t || {})};
+  site.t.promoOn = site.promo === true ? '1' : '0'; // the sister-brand promos (engine/site.mjs PROMO)
   const REG = site.reg;
   site.css = brandCss(site.color) + (site.css || ''); // the site's colour first, so a site's own css can still override it
   site.fillReg = (s, nation) => { const r = REG[nation] || REG.England; return String(s).replace(/\{reg\}/g, r[0]).replace(/\{regUrl\}/g, r[1]).replace(/\{regLong\}/g, r[2]); };

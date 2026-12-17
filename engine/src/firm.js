@@ -101,7 +101,7 @@ const SOC_SVG = {"facebook": "<svg class=\"si\" viewBox=\"0 0 24 24\" fill=\"cur
       + `<aside class="glance"><h2>At a glance</h2>${glance.map(([k, v]) => `<div><span>${esc(k)}</span><b style="font-weight:500">${v}</b></div>`).join('')}</aside></div></div><div class="pbar"><dl class="pstats wrap">${stats.map(([v, l]) => `<div><dt>${esc(l)}</dt><dd>${esc(v)}</dd></div>`).join('')}</dl></div></header>`
       + `<div class="wrap"><div class="pb"><div class="main">${top}</div><div class="side">`
       + `<section class="card"><header><h2 style="font-size:16px">Before you ⟪hire⟫ ⟪a_pro⟫</h2></header><ul class="tips">${RG('⟪tipsJs⟫', reg)}</ul></section>`
-      + `<section class="card"><header><h2 style="font-size:16px">Run ${esc(f.nm)}?</h2></header><p>⟪optixFirmP⟫, from the team behind ${esc(C.name)}. <a href="${C.optix}/?utm_source=⟪slug⟫&amp;utm_medium=referral&amp;utm_campaign=firm" target="_blank" rel="noopener">See ⟪optix⟫ ↗</a></p></section>`
+      + (C.promo ? `<section class="card"><header><h2 style="font-size:16px">Run ${esc(f.nm)}?</h2></header><p>⟪optixFirmP⟫, from the team behind ${esc(C.name)}. <a href="${C.optix}/?utm_source=⟪slug⟫&amp;utm_medium=referral&amp;utm_campaign=firm" target="_blank" rel="noopener">See ⟪optix⟫ ↗</a></p></section>` : '')
       + `<section class="card"><header><h2 style="font-size:16px">About this page</h2></header><p class="mute" style="font-size:14px">${C.note}</p></section></div></div>${rest ? `<div class="pfull">${rest}</div>` : ''}</div>`;
     const sn = document.getElementById('secnav'); if (sn) sn.innerHTML = nav.map(id => `<a href="#${id}">${LBL[id]}</a>`).join('');
     // Lay the profile out like the static firm pages: score, ranks and market position from bench.json.
