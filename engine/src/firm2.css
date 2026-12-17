@@ -272,3 +272,6 @@ h3.insk,h3.finh{font-size:14px;font-weight:600;margin:0;padding:18px var(--s,16p
 .rt-i{background:light-dark(#fee2e2,#7f1d1d);color:light-dark(#991b1b,#fecaca)}
 .cqct td small{display:block;color:var(--mute);font-size:12px;margin-top:2px}
 .cqct td:first-child{min-width:200px}
+
+/* public sector contracts */
+.cont td:first-child{white-space:nowrap}.cont td:nth-child(3) a{text-decoration:none}.cont td:nth-child(3) a:hover{text-decoration:underline}

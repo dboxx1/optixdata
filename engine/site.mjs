@@ -35,6 +35,8 @@ const OFFD = fs.existsSync('data/officers.json') ? read('data/officers.json') : 
 const INSD = fs.existsSync('data/insolvency.json') ? read('data/insolvency.json') : {};
 // the Care Quality Commission's register (SocialCareData only, tools/cqc-pull.mjs): '~' holds the lists the records point into
 const CQCD = fs.existsSync('data/cqc.json') ? read('data/cqc.json') : {}, CQCM = CQCD['~'] || null;
+// public sector contracts won (tools/contracts-pull.mjs): {n: [[award id, date, buyer, title, value, src cf|ft, suppliers if shared]]}
+const CONTD = fs.existsSync('data/contracts.json') ? read('data/contracts.json') : {}, CONT_ON = Object.keys(CONTD).length > 0;
 const SNAPS = fs.existsSync('data/snapshots') ? fs.readdirSync('data/snapshots').filter(f => /^\d{4}-\d{2}\.json$/.test(f)).sort().map(f => read('data/snapshots/' + f)) : [];
 const NOW = new Date((SRC.companiesPulled || new Date().toISOString()).slice(0, 10) + 'T12:00:00Z');
 const ISO = NOW.toISOString().slice(0, 10);
@@ -145,7 +147,7 @@ const F = RAW.map(r => {
   const out = SHELL.test(r.name) ? 'shell' : NOT_LAW_BODY.test(r.name) ? 'not-firm' : r.why !== 'sic' && NOT_FIRM.test(r.name) ? 'not-firm' : (r.acc.cat || '').toUpperCase() === 'DORMANT' ? 'dormant' : '';
   const emp = [...fin].reverse().find(x => x.emp != null);
   const ofr = OFFD[r.n], offs = ofr ? ofr.o.map(([name, role, from, to]) => ({name:offName(name, role), role, from, to})) : [];
-  return {...r, nm, town, pc, nation, region: regionOf(nation, pc, town), own, exOwn, fin, web, fee, chg, emp: emp ? emp.emp : null, empD: emp ? emp.d : null, stmt, dirs:offs.filter(o => !o.to), exDirs:offs.filter(o => o.to).sort((a, z) => z.to.localeCompare(a.to)), exN:ofr ? (ofr.r ?? 0) : 0, offAt:ofr ? ofr.at : null, nDir:ofr ? offs.filter(o => !o.to && isBoard(o.role)).length : null, ins:INSD[r.n] && INSD[r.n].c.length ? INSD[r.n].c : null, cqc:CQCM && CQCD[r.n] && CQCD[r.n].l ? CQCD[r.n] : null, stKey: st, accL, accR, ck, sc: Object.values(ck).filter(Boolean).length, yrs: yrsSince(r.inc), out};
+  return {...r, con:CONTD[r.n] || null, nm, town, pc, nation, region: regionOf(nation, pc, town), own, exOwn, fin, web, fee, chg, emp: emp ? emp.emp : null, empD: emp ? emp.d : null, stmt, dirs:offs.filter(o => !o.to), exDirs:offs.filter(o => o.to).sort((a, z) => z.to.localeCompare(a.to)), exN:ofr ? (ofr.r ?? 0) : 0, offAt:ofr ? ofr.at : null, nDir:ofr ? offs.filter(o => !o.to && isBoard(o.role)).length : null, ins:INSD[r.n] && INSD[r.n].c.length ? INSD[r.n].c : null, cqc:CQCM && CQCD[r.n] && CQCD[r.n].l ? CQCD[r.n] : null, stKey: st, accL, accR, ck, sc: Object.values(ck).filter(Boolean).length, yrs: yrsSince(r.inc), out};
 });
 // slugs: the firm's name, with the company number added where two names collide
 { const seen = {}; for (const f of F) { const s = slugify(f.nm) || f.n.toLowerCase(); seen[s] = (seen[s] || 0) + 1; }
@@ -184,7 +186,8 @@ const hasPage = f => PAGED.has(f);
 // says more than a register lookup: accounts figures we've read, plus its website, a second year of figures or a CQC
 // registration, plus its directors once those have been read. Thinner pages are still there for people (noindex,
 // follow), so a new domain's first crawl finds only substantial pages; firms join as their data fills in.
-const thinFirm = f => f.stKey === 'ins' || f.sc < 3 || !f.fin.length || !(f.web || f.fin.length >= 2 || f.cqc) || (!!f.offAt && !f.dirs.length);
+// A register record counts like a website: CQC registration, or public sector contracts won.
+const thinFirm = f => f.stKey === 'ins' || f.sc < 3 || !f.fin.length || !(f.web || f.fin.length >= 2 || f.cqc || f.con) || (!!f.offAt && !f.dirs.length);
 // a town page is offered to search engines once it lists at least TOWN_MIN firms with full pages
 const thinTown = t => TOWNS[t].filter(f => hasPage(f) && !thinFirm(f)).length < TOWN_MIN;
 const DYN = MODE === 'preview' || PAGED.size < LIVE.length + INSV.length; // some firms are drawn by the data-driven page
@@ -496,6 +499,32 @@ function cqcHtml(f) {
     + tbl(c.l.slice(0, 12)) + (c.l.length > 12 ? `<details class="pex"><summary>The other ${gb(c.l.length - 12)} services</summary>${tbl(c.l.slice(12))}</details>` : '')
     + `<p class="note">From the Care Quality Commission\u2019s register of care services in England, read ${esc(shortD(CQCM.at))} and matched by company number. Each rating is CQC\u2019s latest overall rating for that service. Contains CQC information licensed under the Open Government Licence v3.0. <a href="${cqcUrl(prov)}" rel="nofollow noopener">See it on CQC \u2197</a></p></section>`;
 }
+// Public sector contracts card. A framework place or a shared lot names several suppliers and its value is for all
+// of them, so it's shown as shared and left out of the firm's total.
+const conUrl = r => r[5] === 'ft' ? 'https://www.find-tender.service.gov.uk/Notice/' + encodeURIComponent(String(r[0]).replace(/-\d+$/, ''))
+  : 'https://www.contractsfinder.service.gov.uk/Notice/' + encodeURIComponent(String(r[0]).replace(/^ocds-[a-z0-9]+-/, '').replace(/-\d+$/, ''));
+const conSum = c => {
+  const sole = c.filter(r => !r[6] && r[4] > 0), buyers = {};
+  for (const r of c) if (r[2]) buyers[r[2]] = (buyers[r[2]] || 0) + 1;
+  return {n:c.length, won:sole.reduce((t, r) => t + r[4], 0), shared:c.filter(r => r[6]).length, buyers:Object.entries(buyers).sort((a, z) => z[1] - a[1]).map(x => x[0]),
+    first:c.reduce((m, r) => r[1] && r[1] < m ? r[1] : m, '9999'), last:c.reduce((m, r) => r[1] > m ? r[1] : m, ''), top:sole.reduce((m, r) => !m || r[4] > m[4] ? r : m, null)};
+};
+function conHtml(f) {
+  const c = f.con; if (!c || !c.length) return '';
+  const S = conSum(c);
+  const val = r => r[6] ? `<span class="mute">Shared by ${gb(r[6])} suppliers${r[4] ? ` \u00B7 ${money(r[4])} in all` : ''}</span>` : r[4] ? money(r[4]) : '<span class="na">\u2014</span>';
+  const row = r => `<tr><td>${r[1] ? esc(shortD(r[1])) : ''}</td><td>${esc(r[2])}</td><td><a href="${conUrl(r)}" rel="nofollow noopener">${esc(r[3] || 'Contract')} \u2197</a></td><td>${val(r)}</td></tr>`;
+  const tbl = rs => `<div class="tblw"><table class="tbl lawt cont"><thead><tr><th scope="col">Awarded</th><th scope="col">Buyer</th><th scope="col">Contract</th><th scope="col">Value</th></tr></thead><tbody>${rs.map(row).join('')}</tbody></table></div>`;
+  return `<section class="card" id="contracts"><header><h2 style="font-size:16px">${esc(f.nm)}\u2019s public sector contracts</h2><span class="mute" style="font-size:13px">${plural(S.n, 'contract')} won</span></header>` + kv([
+    ['Contracts won', `${gb(S.n)}${S.shared ? ` <span class="mute">\u00B7 ${gb(S.shared)} shared with other suppliers</span>` : ''}`],
+    ['Won on its own', S.won ? `${money(S.won)} <span class="mute">\u00B7 total value of the contracts it won alone</span>` : ''],
+    ['Biggest contract', S.top ? `${money(S.top[4])} <span class="mute">\u00B7 ${esc(S.top[2])}, ${esc(S.top[1].slice(0, 4))}</span>` : ''],
+    ['Buyers', `${gb(S.buyers.length)} <span class="mute">\u00B7 ${esc(S.buyers.slice(0, 3).join(', '))}${S.buyers.length > 3 ? ' and others' : ''}</span>`],
+    ['Latest award', S.last ? esc(longD(S.last)) : ''],
+    ['First award', S.first !== '9999' && S.first !== S.last ? esc(longD(S.first)) : ''],
+  ]) + tbl(c.slice(0, 10)) + (c.length > 10 ? `<details class="pex"><summary>The other ${gb(c.length - 10)} contracts</summary>${tbl(c.slice(10))}</details>` : '')
+    + `<p class="note">From award notices published on Contracts Finder and Find a Tender, matched to ${esc(f.nm)} by its company number or its exact registered name and postcode. Values are as the buyer published them. Contains public sector information licensed under the Open Government Licence v3.0.</p></section>`;
+}
 const statusPill = f => `<span class="pill"><span class="dot${STL[f.stKey][0]}"></span>${esc(stLabel(f))}</span>`;
 // every live firm is clickable: its own page, or in the preview (which can't hold 12,000 pages) one page that draws any firm from data
 const LIVESET = new Set(LIVE);
@@ -783,6 +812,7 @@ const dynData = f => strip({
   dirs:f.offAt ? f.dirs.map(o => [o.name, roleOf(o.role), o.from || '']) : null, ex:f.exDirs.slice(0, 10).map(o => [o.name, roleOf(o.role), o.from || '', o.to]), exN:f.exN, nDir:f.nDir, offAt:f.offAt,
   ins:f.ins ? f.ins.map(([k, ds]) => [insKind(k), ds.filter(([, d]) => d).sort((a, z) => a[1].localeCompare(z[1])).map(([t, d]) => [insDate(t), d])]) : null,
   cqcH:f.cqc ? cqcHtml(f) : null,
+  conH:f.con ? conHtml(f) : null,
   fee:f.fee ? {at:f.fee.at, pages:f.fee.pages, p:Object.fromEntries(Object.keys(PK).filter(k => f.fee.p[k]).map(k => [k, [f.fee.p[k].lo, f.fee.p[k].hi, f.fee.p[k].pg, f.fee.p[k].b250]]))} : null,
 });
 function dynFirmPage() {
@@ -795,7 +825,7 @@ function dynFirmPage() {
 }
 
 // ---------- firm pages ----------
-const SECL = {score:'Checks', web:'Website', cqc:'CQC', money:'Accounts', company:'Company', charges:'Borrowing', owners:'Owners', directors:'Directors', insolvency:'Insolvency', history:'Timeline', regulator:'Hiring checks', faq:'Quick answers'};
+const SECL = {score:'Checks', web:'Website', cqc:'CQC', contracts:'Contracts', money:'Accounts', company:'Company', charges:'Borrowing', owners:'Owners', directors:'Directors', insolvency:'Insolvency', history:'Timeline', regulator:'Hiring checks', faq:'Quick answers'};
 const secnav = main => {
   const ids = [...main.matchAll(/<section class="card" id="([a-z]+)"/g)].map(m => m[1]).filter((v, i, a) => SECL[v] && a.indexOf(v) === i);
   return `<nav class="secnav" id="secnav" aria-label="On this page"><a href="#overview">Overview</a>${ids.map(id => `<a href="#${id}">${SECL[id]}</a>`).join('')}<a href="#related">Nearby</a></nav>`;
@@ -883,6 +913,7 @@ function firmPage(f) {
       + `<p class="note">${W.by === 'cqc' ? 'Given as the firm\u2019s website in the Care Quality Commission\u2019s register.' : W.by === 'number' ? `Found because the site shows company number ${esc(f.n)}.` : 'Found because the site shows the firm\u2019s name and registered office postcode.'} Facts read from the firm\u2019s own pages; services are the ones its menus and headings name, and an accreditation named on a site isn\u2019t proof of membership. <a href="${L('about/#crawler')}">How we read websites</a></p></section>`;
   }
   main += cqcHtml(f);
+  main += conHtml(f);
   // accounts figures: a small chart per figure over the years, then the table
   if (f.fin.length) {
     const cols = [['emp', 'Employees', v => gb(v)], ['turn', 'Turnover', money], ['profit', 'Profit', money], ['net', 'Net assets', money], ['cash', 'Cash', money], ['nca', 'Net current assets', money], ['debt', 'Owed to the firm', money], ['cr1', 'Owes within a year', money], ['cr2', 'Owes after a year', money], ['ret', 'Retained profits', money]].filter(([k]) => f.fin.some(r => r[k] != null) && !((k === 'turn' || k === 'profit') && f.fin.some(r => r.gross != null || r.op != null || r.pbt != null || r.staff != null || r.dirpay != null)));
@@ -937,6 +968,7 @@ function firmPage(f) {
     for (const o of [...f.dirs, ...f.exDirs]) if (isBoard(o.role)) { if (o.from && o.from > (f.inc || '')) T.push([o.from, `${o.name} joined as ${roleLc(o.role)}`]); if (o.to) T.push([o.to, `${o.name} stepped down as ${roleLc(o.role)}`]); }
     for (const [k, ds] of f.ins || []) for (const [t, d] of ds) if (d) T.push([d, `${insDate(t)}: ${insKind(k).toLowerCase()}`]);
     if (f.cqc && f.cqc.since) T.push([f.cqc.since, 'Registered with the Care Quality Commission']);
+    if (f.con) { const S = conSum(f.con); if (S.first !== '9999') T.push([S.first, `First public sector contract: ${f.con.find(r => r[1] === S.first)[2]}`]); if (S.last && S.last !== S.first) T.push([S.last, `Latest public sector contract: ${f.con.find(r => r[1] === S.last)[2]}`]); }
     const finD = new Set(f.fin.map(r => r.d));
     for (const r of f.fin) T.push([r.d, `Year end: ${[r.emp != null && plural(r.emp, 'employee'), r.net != null && 'net assets ' + money(r.net), r.turn != null && 'turnover ' + money(r.turn)].filter(Boolean).join(', ') || 'accounts filed'}`]);
     if (f.acc.last && !finD.has(f.acc.last)) T.push([f.acc.last, `Accounts made up to this date (${f.accL.toLowerCase()})`]);
@@ -955,6 +987,7 @@ function firmPage(f) {
   if (f.inc) qa.push([`When was ${f.nm} set up?`, `${f.nm} was incorporated on ${longD(f.inc)}, ${ageTxt(f.inc)} ago, under company number ${f.n}.`]);
   if (W) qa.push([`What is ${f.nm}\u2019s website?`, `${f.nm}\u2019s website is ${W.host}. ${W.by === 'cqc' ? 'The Care Quality Commission\u2019s register gives it as the firm\u2019s website.' : `${NAME} confirmed it because the site shows the firm\u2019s ${W.by === 'number' ? `company number, ${f.n}` : 'registered office postcode and name'}.`}`]);
   if (f.cqc) { const {homes, rates} = cqcSum(f.cqc); qa.push([`Is ${f.nm} registered with the CQC?`, `Yes. ${f.nm} is registered with the Care Quality Commission as provider ${f.cqc.p[0]}, with ${plural(f.cqc.l.length, 'service')} in England${homes ? `, ${homes === f.cqc.l.length ? (homes === 1 ? 'a care home' : 'all care homes') : `${plural(homes, 'care home')} among them`}` : ''}.${rates.length ? ` Latest CQC ratings: ${andList(rates)}.` : ''}`]); }
+  if (f.con) { const S = conSum(f.con); qa.push([`Has ${f.nm} won public sector contracts?`, `Yes. ${f.nm} has won ${plural(S.n, 'public sector contract')}${S.first !== '9999' ? ` since ${S.first.slice(0, 4)}` : ''}, published on Contracts Finder and Find a Tender${S.won ? `, worth ${money(S.won)} in contracts it won on its own` : ''}. ${S.buyers.length === 1 ? `Its buyer is ${S.buyers[0]}.` : `Its buyers include ${S.buyers.slice(0, 3).join(', ')}.`}${S.shared ? ` ${plural(S.shared, 'other award')} ${S.shared === 1 ? 'is' : 'are'} shared with other suppliers, such as a place on a framework.` : ''}`]); }
   if (f.emp != null) qa.push([`How many people work at ${f.nm}?`, `${f.nm} had an average of ${plural(f.emp, 'employee')} in the year to ${longD(f.empD)}, according to the accounts it filed at Companies House.`]);
   if (W && W.areas && W.areas.length) qa.push([`⟪qaServices⟫ ${f.nm} do?`, `${f.nm}\u2019s website names ${andList(W.areas.map(a => (AREA[a] || a).toLowerCase()))}.`]);
   if (W && W.acc && W.acc.length) qa.push([`Is ${f.nm} accredited?`, `${f.nm}\u2019s website names ${andList(W.acc.map(a => ACCN[a] || a))}. Check with each scheme that the membership is current.`]);
@@ -1446,6 +1479,13 @@ const DATASETS = (() => {
       gaps:'England only: Wales, Scotland and Northern Ireland have their own regulators. Children\u2019s homes in England are registered with Ofsted, not CQC. Providers that didn\u2019t give CQC a company number aren\u2019t matched.',
       limits:'Ratings are CQC\u2019s latest published rating, which can be several years old. Registered managers and other named people are left out.',
       accWhy:'Taken as published by CQC, matched on company number.', covWhy:`${pctHas(LIVE, f => f.cqc)}% of ⟪firms⟫ are registered with CQC.`}; })()] : []),
+    ...(CONT_ON ? [(() => { const C = LIVE.filter(f => f.con), recs = C.reduce((t, f) => t + f.con.length, 0), last = C.reduce((m, f) => f.con[0] && f.con[0][1] > m ? f.con[0][1] : m, ''); return {s:'public-contracts', h:'Public sector contracts', short:'Contracts', kind:'Reported', acc:3, cov:1, records:recs, unit:'contract awards', updated:d(last || ISO.slice(0, 10)), cadence:'Monthly, from the award notices published since the last run',
+      what:`Public sector contracts each ⟪firm⟫ has won: the buyer, what the contract is for, when it was awarded and its value, from award notices published on Contracts Finder (since 2015) and Find a Tender (since 2021).`,
+      source:[['Contracts Finder: OCDS search API', 'https://www.contractsfinder.service.gov.uk/apidocumentation'], ['Find a Tender: OCDS release packages', 'https://www.find-tender.service.gov.uk/apidocumentation']], licence:'Open Government Licence v3.0',
+      fields:[['Buyer', 'The public body that awarded the contract', 'Reported', pctHas(C, f => f.con.some(r => r[2]))], ['Contract', 'The title the buyer gave it', 'Reported', pctHas(C, f => f.con.some(r => r[3]))], ['Value', 'As published; shared awards (frameworks, lots with several suppliers) are marked and left out of totals', 'Reported', pctHas(C, f => f.con.some(r => r[4] != null))], ['Awarded', 'The award date given in the notice', 'Reported', pctHas(C, f => f.con.some(r => r[1]))]],
+      gaps:'Only contracts published as award notices: many low-value purchases are never published. A notice is matched only by the supplier\u2019s company number or its exact registered name and postcode, so suppliers named loosely aren\u2019t matched.',
+      limits:'Values are what the buyer published, sometimes an estimate or a ceiling rather than what was spent. A framework place is not a guarantee of work.',
+      accWhy:'Taken as published, matched on company number or exact name and postcode.', covWhy:`${pctHas(LIVE, f => f.con)}% of ⟪firms⟫ have won a published public sector contract.`}; })()] : []),
     {s:'change-log', h:'Change log (market moves)', short:'Change log', kind:'Derived', acc:3, cov:2, records:EVENTS.length, unit:'changes logged', updated:d(SRC.companiesPulled), cadence:'Nightly and weekly, as each source refreshes',
       what:'Every change ⟪name⟫ sees between one pull and the next: new and closed firms, renames, status changes, office moves, owner changes, accounts filed, websites found, offices and ⟪yards⟫ added or removed, new services and accreditations named.',
       source:[['Comparisons of successive register, website and price reads', null]], licence:'Open Government Licence v3.0 for register data',
