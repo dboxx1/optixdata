@@ -38,6 +38,7 @@ function parseCsv(text) {
   return rows;
 }
 const files = fs.readdirSync(DIR).filter(f => /\.csv$/i.test(f));
+if (!files.length) throw new Error(`no CSV files in ${DIR}/ (was the spreadsheet converted?)`);
 const sheets = files.map(f => {
   const rows = parseCsv(fs.readFileSync(path.join(DIR, f), 'utf8').replace(/^\uFEFF/, ''));
   const h = rows.findIndex(r => r.some(c => /^\s*urn\s*$/i.test(c)) || r.some(c => /unique reference number/i.test(c)));
