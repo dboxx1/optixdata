@@ -119,7 +119,9 @@ function take(rel, src) {
         n = pc ? byNamePc.get(normName((p.identifier && p.identifier.legalName) || p.name || s.name) + '|' + pc) || '' : '';
       }
       if (!n || !byNo.has(n)) continue;
-      const row = [a.id, date, buyer.slice(0, 120), String(a.title || title).replace(/\s+/g, ' ').trim().slice(0, 200), value == null ? null : Math.round(value), src, sups.length > 1 ? sups.length : 0];
+      // titles sometimes carry a person's name (car lease notices: "Driver Name: ..."), which is cut off
+      const t = String(a.title || title).replace(/\s+/g, ' ').replace(/\s*[-:|,]?\s*(driver|employee|staff|user)( name)?\s*:.*$/i, '').trim().slice(0, 200);
+      const row = [a.id, date, buyer.slice(0, 120), t, value == null || value <= 1 ? null : Math.round(value), src, sups.length > 1 ? sups.length : 0];
       for (const site of byNo.get(n)) { ((found[site] ||= {})[n] ||= new Map()).set(a.id, row); }
       kept++;
       if (DRY) log('  match', n, src, date, value, buyer.slice(0, 40), '|', row[3].slice(0, 60));
