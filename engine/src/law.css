@@ -1067,11 +1067,14 @@ details.glance .glg>div:nth-child(3n){border-right:0}
 .aside .psvc.xf.xfs.cfm{padding:16px 16px 18px!important;margin:0!important;border-bottom:1px solid rgba(255,255,255,.07)}
 .aside .psvc .xl{margin:0!important}
 .aside .psvc .xgh{display:block;margin-bottom:8px;color:#a1a1aa}
-/* insight cards: masonry, so every card is exactly as tall as its content (no empty space under shorter cards) */
-.dsh .pgc .wrap .insg{display:block!important;columns:2;column-gap:var(--sep);margin-bottom:calc(-1 * var(--sep))!important}
-.dsh .pgc .wrap .insg>*{display:block!important;break-inside:avoid;margin:0 0 var(--sep)!important;width:100%}
-.dsh .pgc .wrap .insg>.ic:has(.tblw),.dsh .pgc .wrap .insg>.ic.icw{column-span:all}
-@media(max-width:1100px){.dsh .pgc .wrap .insg{columns:1}}
+/* insight cards: a two-column grid, each pair of cards the same height with their tops lined up; cards with a table
+   take the full width. (Was a CSS-columns masonry: it pushed cards down and clipped their bottoms next to a full-width card.) */
+.dsh .pgc .wrap .insg{display:grid!important;grid-template-columns:repeat(2,minmax(0,1fr));gap:var(--sep)!important;grid-auto-flow:row dense;align-items:stretch!important;columns:auto;margin-bottom:0!important}
+.dsh .pgc .wrap .insg>*{display:block!important;margin:0!important;min-width:0;break-inside:auto}
+.dsh .pgc .wrap .insg>.ic:has(.tblw),.dsh .pgc .wrap .insg>.ic.icw{grid-column:1/-1;column-span:none}
+.dsh .pgc .wrap .insg>.ic:not([hidden]){display:flex!important;flex-direction:column}
+.dsh .pgc .wrap .insg>.ic>.viz{flex:1 0 auto}
+@media(max-width:1100px){.dsh .pgc .wrap .insg{grid-template-columns:minmax(0,1fr)}}
 
 /* accent buttons: OpenScale mix with near-black text */
 .hero2 .hsearch .btn,.hero2 .hsearch .btn:hover,.chip.rdl,#cxcsv,.rcard .chip,.pgr .pgn[aria-current]{background:linear-gradient(135deg,var(--g0) 0%,var(--g1) 32%,var(--g2) 62%,var(--g3) 100%)!important;color:#0e0e10!important;text-shadow:none}
