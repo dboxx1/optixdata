@@ -1,0 +1,58 @@
+name: HSE notices
+
+# Health and Safety Executive improvement and prohibition notices (tools/hse-pull.mjs): the whole public register,
+# read monthly, matched to firms only by exact registered name with date checks. The reading job runs on its own; only
+# the short commit job waits in the 'data' queue.
+on:
+  schedule:
+    - cron: '29 4 11 * *'
+  workflow_dispatch:
+    inputs:
+      dry:
+        description: Test - first 3 pages, print the matches, save nothing
+        type: boolean
+        default: false
+
+permissions:
+  contents: write
+
+jobs:
+  read:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+        with: {ref: main}
+      - uses: actions/setup-node@v4
+        with: {node-version: 22}
+      - name: Read the register and match notices to firms
+        run: node tools/hse-pull.mjs ${{ inputs.dry && '--pages 3 --dry' || '' }}
+      - uses: actions/upload-artifact@v4
+        if: ${{ !inputs.dry }}
+        with:
+          name: hse
+          path: sites/*/data/hse.json
+          retention-days: 3
+
+  commit:
+    needs: read
+    if: ${{ !inputs.dry }}
+    runs-on: ubuntu-latest
+    concurrency:
+      group: data
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v4
+        with: {ref: main}
+      - uses: actions/download-artifact@v4
+        with:
+          name: hse
+          path: sites
+      - name: Commit
+        run: |
+          git config user.name "OptixData bot"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add sites/*/data/hse.json
+          if git diff --cached --quiet; then echo "No changes"; exit 0; fi
+          git commit -m "Data: HSE notices $(date -u +%F)"
+          for i in 1 2 3 4 5; do git pull --rebase origin main && git push && exit 0; sleep 15; done; exit 1
