@@ -1,30 +1,30 @@
 {
  "month": "2026-12",
- "asOf": "2026-12-16",
- "firms": 12216,
+ "asOf": "2026-12-17",
+ "firms": 12205,
  "llp": 12,
  "byRegion": {
-  "London": 3547,
-  "South East": 1831,
+  "London": 3542,
+  "South East": 1826,
   "East of England": 1163,
   "South West": 803,
-  "West Midlands": 964,
+  "West Midlands": 963,
   "East Midlands": 504,
-  "Yorkshire and the Humber": 795,
+  "Yorkshire and the Humber": 794,
   "North West": 1170,
   "North East": 290,
-  "Wales": 407,
+  "Wales": 408,
   "Scotland": 573,
   "Northern Ireland": 164
  },
  "status": {
   "ok": 10792,
-  "od": 590,
-  "so": 834,
+  "od": 577,
+  "so": 836,
   "ins": 269
  },
- "websites": 0,
- "corpOwned": 1084,
+ "websites": 1036,
+ "corpOwned": 1083,
  "priced": 0,
  "prices": {}
 }

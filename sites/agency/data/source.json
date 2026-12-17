@@ -1,10 +1,10 @@
 {
-  "companies": "BasicCompanyDataAsOneFile-2026-12-16.zip",
-  "companiesPulled": "2026-12-16T09:09:38.956Z",
-  "firms": 32884,
-  "psc": "persons-with-significant-control-snapshot-2026-12-16.zip",
-  "pscPulled": "2026-12-16T09:12:29.237Z",
-  "firmsWithOwners": 32742,
+  "companies": "BasicCompanyDataAsOneFile-2026-12-17.zip",
+  "companiesPulled": "2026-12-17T10:13:38.919Z",
+  "firms": 32797,
+  "psc": "persons-with-significant-control-snapshot-2026-12-17.zip",
+  "pscPulled": "2026-12-17T10:16:02.927Z",
+  "firmsWithOwners": 32655,
   "accountsFiles": [
     "Accounts_Bulk_Data-2026-12-08.zip",
     "Accounts_Bulk_Data-2026-12-09.zip",
@@ -12,9 +12,10 @@
     "Accounts_Bulk_Data-2026-12-11.zip",
     "Accounts_Bulk_Data-2026-12-12.zip",
     "Accounts_Bulk_Data-2026-12-15.zip",
-    "Accounts_Bulk_Data-2026-12-16.zip"
+    "Accounts_Bulk_Data-2026-12-16.zip",
+    "Accounts_Bulk_Data-2026-12-17.zip"
   ],
-  "firmsWithAccounts": 590,
+  "firmsWithAccounts": 10859,
   "webCrawled": "2026-12-17T04:44:25.796Z",
   "firmsWithWebsite": 4434
 }
