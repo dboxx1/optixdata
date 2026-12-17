@@ -1,0 +1,79 @@
+name: Public contracts
+
+# Public sector contracts each firm has won, from Contracts Finder and Find a Tender (tools/contracts-pull.mjs).
+# Monthly, carrying on from the last month it read in full. The first run reads every award notice since 2015, which
+# takes more than one job: it stops cleanly before the time runs out, saves what it has, and the next run carries on.
+# The reading job runs on its own; only the short commit job waits in the 'data' queue with the other data jobs.
+on:
+  schedule:
+    - cron: '17 5 9 * *'
+  workflow_dispatch:
+    inputs:
+      full:
+        description: Read everything again from the start
+        type: boolean
+        default: false
+      from:
+        description: Only from this month, e.g. 2026-11 (blank - carry on)
+        default: ''
+      to:
+        description: Only up to this month, e.g. 2026-12 (blank - this month)
+        default: ''
+      dry:
+        description: Test - print the matches, save nothing
+        type: boolean
+        default: false
+
+permissions:
+  contents: write
+
+jobs:
+  read:
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    steps:
+      - uses: actions/checkout@v4
+        with: {ref: main}
+      - uses: actions/setup-node@v4
+        with: {node-version: 22}
+      - name: Read award notices and match them to firms
+        env:
+          CONTRACTS_MINUTES: '330'
+          FULL: ${{ inputs.full && '--full' || '' }}
+          FROM: ${{ inputs.from }}
+          TO: ${{ inputs.to }}
+          DRY: ${{ inputs.dry && '--dry' || '' }}
+        run: |
+          a="$FULL $DRY"; [ -n "$FROM" ] && a="$a --from $FROM"; [ -n "$TO" ] && a="$a --to $TO"
+          node tools/contracts-pull.mjs $a
+      - uses: actions/upload-artifact@v4
+        if: ${{ !inputs.dry }}
+        with:
+          name: contracts
+          path: |
+            sites/*/data/contracts.json
+            state/contracts.json
+          retention-days: 3
+
+  commit:
+    needs: read
+    if: ${{ !inputs.dry }}
+    runs-on: ubuntu-latest
+    concurrency:
+      group: data
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v4
+        with: {ref: main}
+      - uses: actions/download-artifact@v4
+        with:
+          name: contracts
+          path: .
+      - name: Commit
+        run: |
+          git config user.name "OptixData bot"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add sites/*/data/contracts.json state/contracts.json
+          if git diff --cached --quiet; then echo "No changes"; exit 0; fi
+          git commit -m "Data: public contracts $(date -u +%F)"
+          for i in 1 2 3 4 5; do git pull --rebase origin main && git push && exit 0; sleep 15; done; exit 1
