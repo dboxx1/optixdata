@@ -14,7 +14,7 @@
   const REGIONS = ['London', 'South East', 'East of England', 'South West', 'West Midlands', 'East Midlands', 'Yorkshire and the Humber', 'North West', 'North East', 'Wales', 'Scotland', 'Northern Ireland'];
   let AS_OF = '12 December 2026';
   const ASOF_ISO = '2026-12-12';
-  const OPTIX = '⟪optixUrl⟫';
+  const OPTIX = '⟪promoOn⟫' === '1' ? '⟪optixUrl⟫' : '';
   const T = Date.parse(ASOF_ISO + 'T12:00:00Z');
   const yearsOf = inc => inc ? Math.max(0, (T - Date.parse(inc + 'T12:00:00Z')) / 31557600000) : 0;
   const partsOf = (checks, yrs, web, fee) => ({reg: Math.round(W.reg * (checks || 0) / 6), age: Math.round(W.age * Math.min(yrs, 20) / 20), web: web ? W.web : 0, fee: fee ? W.fee : 0});
