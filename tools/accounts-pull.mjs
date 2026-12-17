@@ -51,7 +51,7 @@ const TAG = {
   AccrualsDeferredIncome:'accr', CalledUpShareCapital:'shc', ShareCapital:'shc', CalledUpShareCapitalNotPaidNotExpressedAsCurrentAsset:'unpaid',
 };
 // accounts that hold one of these were read with the fuller list above (older reads miss the newer lines)
-export const ACC_VER = 2;
+export const ACC_VER = 3; // 3: the first re-read's results were lost in the fill job (17 Dec), so it reads again
 // figures FRS 102 accounts tag as one line of a breakdown: name|dimension|member (one dimension only, so never a group's)
 const DTAG = {
   'Creditors|MaturitiesOrExpirationPeriodsDimension|WithinOneYear':'cr1', 'Creditors|MaturitiesOrExpirationPeriodsDimension|AfterOneYear':'cr2',
