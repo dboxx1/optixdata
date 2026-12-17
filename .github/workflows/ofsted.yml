@@ -1,0 +1,69 @@
+name: Ofsted register
+
+# Ofsted-registered children's social care providers for SocialCareData (tools/ofsted-pull.mjs), from Ofsted's
+# provider-level "Children's social care in England" data. Published once a year; checked monthly for a new edition.
+on:
+  schedule:
+    - cron: '37 7 6 * *'
+  workflow_dispatch:
+    inputs:
+      url:
+        description: The data's .ods address (blank - find the latest on GOV.UK)
+        default: ''
+      probe:
+        description: Test - print each sheet's header, save nothing
+        type: boolean
+        default: false
+
+permissions:
+  contents: write
+
+concurrency:
+  group: data
+  cancel-in-progress: false
+
+jobs:
+  ofsted:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+        with: {ref: main}
+      - uses: actions/setup-node@v4
+        with: {node-version: 22}
+      - name: Download the latest provider-level data
+        run: |
+          mkdir -p ofsted
+          UA='SocialCareDataBot/1.0 (+https://socialcaredata.uk/about/#crawler)'
+          url="${{ inputs.url }}"
+          if [ -z "$url" ]; then
+            y=$(date +%Y)
+            for yy in $y $((y - 1)); do
+              page=$(curl -sSL --retry 3 -A "$UA" "https://www.gov.uk/government/statistics/childrens-social-care-in-england-$yy" || true)
+              url=$(echo "$page" | grep -oE 'https://assets\.publishing\.service\.gov\.uk/[^"]*[Uu]nderlying_data[^"]*\.(ods|xlsx|csv)' | head -1)
+              [ -n "$url" ] && break
+            done
+          fi
+          [ -n "$url" ] || { echo "::error::No provider-level data found on GOV.UK"; exit 1; }
+          echo "Data: $url"; echo "SOURCE=$url" >> "$GITHUB_ENV"
+          curl -sSL --retry 3 -A "$UA" -o "ofsted/data.${url##*.}" "$url"
+          ls -la ofsted
+      - name: Turn it into CSV
+        run: |
+          if ls ofsted/*.ods ofsted/*.xlsx >/dev/null 2>&1; then
+            sudo apt-get update -qq
+            sudo apt-get install -y -qq --no-install-recommends libreoffice-calc-nogui > /dev/null
+            soffice --headless --convert-to 'csv:Text - txt - csv (StarCalc):44,34,76,1,,0,false,true,false,false,false,-1' --outdir ofsted ofsted/data.*
+          fi
+          ls -la ofsted
+      - name: Match to firms
+        run: node tools/ofsted-pull.mjs --site care --csv-dir ofsted --source "$SOURCE" ${{ inputs.probe && '--probe' || '' }}
+      - name: Commit
+        if: ${{ !inputs.probe }}
+        run: |
+          git config user.name "OptixData bot"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add sites/care/data/ofsted.json
+          if git diff --cached --quiet; then echo "No changes"; exit 0; fi
+          git commit -m "Data: Ofsted register $(date -u +%F)"
+          for i in 1 2 3 4 5; do git pull --rebase origin main && git push && exit 0; sleep 15; done; exit 1
