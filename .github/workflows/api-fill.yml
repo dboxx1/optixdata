@@ -21,6 +21,9 @@ on:
       max:
         description: Test run - at most this many firms per reader (0 for all)
         default: '0'
+      key:
+        description: Borrow another site's key for these sites, e.g. FIRE (blank - each site's own CH_API_KEY_<SITE>)
+        default: ''
       commit:
         description: Save the results
         type: boolean
@@ -59,7 +62,7 @@ jobs:
           node-version: 22
       - name: Read from the Companies House API with this site's own key
         env:
-          CH_API_KEY: ${{ secrets[format('CH_API_KEY_{0}', matrix.key)] || secrets.CH_API_KEY }}
+          CH_API_KEY: ${{ secrets[format('CH_API_KEY_{0}', inputs.key || matrix.key)] || secrets.CH_API_KEY }}
           S: ${{ matrix.site }}
           WHAT: ${{ inputs.what }}
           MINUTES: ${{ inputs.minutes }}
