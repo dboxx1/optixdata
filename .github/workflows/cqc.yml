@@ -1,0 +1,77 @@
+name: CQC register
+
+# Monthly: reads the Care Quality Commission's register of active care services in England (its "care directory with
+# filters", published on the 1st of each month) and matches it to CareData's firms by Companies House number. Keeps
+# each firm's CQC phone, website and registered locations (tools/cqc-pull.mjs). Open Government Licence v3.0.
+on:
+  schedule:
+    - cron: '17 7 4 * *'
+  workflow_dispatch:
+    inputs:
+      url:
+        description: The register's .ods address (blank to find this month's on cqc.org.uk)
+        default: ''
+      commit:
+        description: Save the results
+        type: boolean
+        default: true
+
+permissions:
+  contents: write
+
+jobs:
+  read:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: {node-version: 22}
+      - name: Download the register
+        run: |
+          mkdir -p cqc
+          url="${{ inputs.url }}"
+          if [ -z "$url" ]; then
+            page=$(curl -sSL --retry 3 -A 'CareDataBot/1.0 (+https://caredata.co.uk/about/#crawler)' https://www.cqc.org.uk/about-us/transparency/using-cqc-data)
+            url=$(echo "$page" | grep -oiE '(https://www\.cqc\.org\.uk)?/system/files/[^"]*HSCA(%20|_| )Active(%20|_| )Locations[^"]*\.ods' | head -1)
+            case "$url" in /*) url="https://www.cqc.org.uk$url";; esac
+          fi
+          [ -n "$url" ] || { echo "::error::No register link found on cqc.org.uk"; exit 1; }
+          echo "Register: $url"
+          curl -sSL --retry 3 -A 'CareDataBot/1.0 (+https://caredata.co.uk/about/#crawler)' -o cqc/locations.ods "$url"
+          ls -la cqc; file cqc/locations.ods
+      - name: Turn it into CSV
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq --no-install-recommends libreoffice-calc-nogui > /dev/null
+          # -1: every sheet, each to its own CSV (comma, double quotes, UTF-8)
+          soffice --headless --convert-to 'csv:Text - txt - csv (StarCalc):44,34,76,1,,0,false,true,false,false,false,-1' --outdir cqc cqc/locations.ods
+          ls -la cqc
+      - run: node tools/cqc-pull.mjs --site care --csv-dir cqc
+      - uses: actions/upload-artifact@v4
+        with:
+          name: cqc
+          path: |
+            sites/care/data/cqc.json
+            sites/care/data/web-seeds.json
+          retention-days: 7
+  commit:
+    needs: read
+    if: github.event_name == 'schedule' || inputs.commit
+    runs-on: ubuntu-latest
+    concurrency:
+      group: data
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: {name: cqc, path: sites/care/data}
+      - name: Commit
+        run: |
+          git config user.name "OptixData bot"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add sites/care/data
+          if git diff --cached --quiet; then echo "No changes"; exit 0; fi
+          git commit -m "Data: CQC register $(date -u +%F)"
+          git pull --rebase origin main
+          git push
