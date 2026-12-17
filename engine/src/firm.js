@@ -11,6 +11,29 @@ const SOC_SVG = {"facebook": "<svg class=\"si\" viewBox=\"0 0 24 24\" fill=\"cur
   const D = d => new Date(d + 'T12:00:00Z');
   const longD = d => D(d).toLocaleDateString('en-GB', {day:'numeric', month:'long', year:'numeric', timeZone:'UTC'});
   const shortD = d => D(d).toLocaleDateString('en-GB', {day:'numeric', month:'short', year:'numeric', timeZone:'UTC'});
+  // the accounts as statements: [key, label, kind] where kind is '' (a line), 's' (a subtotal), 't' (the bottom line),
+  // 'c' (a cost: shown in brackets), 'h' (a heading); a label [profit, loss] follows the sign of the latest figure
+  const ST_PL = [['turn', 'Turnover'], ['cos', 'Cost of sales', 'c'], ['gross', ['Gross profit', 'Gross loss'], 's'], ['dist', 'Distribution costs', 'c'], ['admin', 'Administrative expenses', 'c'], ['ooi', 'Other operating income'], ['op', ['Operating profit', 'Operating loss'], 's'], ['intr', 'Interest receivable and similar income'], ['intp', 'Interest payable and similar expenses', 'c'], ['pbt', ['Profit before taxation', 'Loss before taxation'], 's'], ['tax', 'Tax on profit', 'x'], ['profit', ['Profit for the financial year', 'Loss for the financial year'], 't']];
+  const ST_BS = [['', 'Fixed assets', 'h'], ['intang', 'Intangible assets'], ['tang', 'Tangible assets'], ['inv', 'Investments'], ['fa', 'Total fixed assets', 's'], ['', 'Current assets', 'h'], ['stock', 'Stocks'], ['debt', 'Debtors'], ['cash', 'Cash at bank and in hand'], ['ca', 'Total current assets', 's'], ['cr1', 'Creditors: amounts falling due within one year', 'c'], ['accr', 'Accruals and deferred income', 'c'], ['nca', ['Net current assets', 'Net current liabilities'], 's'], ['talcl', 'Total assets less current liabilities', 's'], ['cr2', 'Creditors: amounts falling due after more than one year', 'c'], ['prov', 'Provisions for liabilities', 'c'], ['net', ['Net assets', 'Net liabilities'], 't'], ['', 'Capital and reserves', 'h'], ['shc', 'Called up share capital'], ['ret', 'Profit and loss account']];
+  const ST_OTHER = [['emp', 'Average number of employees', 'n'], ['staff', 'Staff costs'], ['dirpay', 'Directors’ remuneration']];
+  const stNum = v => (v < 0 ? '(' : '') + gb(Math.abs(Math.round(v))) + (v < 0 ? ')' : '');
+  function stmt(rows, lines) {
+    const cols = rows.slice(0, 4);
+    // a heading only shows when a line under it does; a section with fewer than two lines isn't a statement
+    const has = k => k && cols.some(r => r[k] != null);
+    const used = lines.filter(([k, , t], i) => { if (t !== 'h') return has(k); for (const [k2, , t2] of lines.slice(i + 1)) { if (t2 === 'h') return false; if (has(k2)) return true; } return false; });
+    if (used.filter(([, , t]) => t !== 'h').length < (lines === ST_OTHER ? 1 : 2)) return '';
+    const val = (r, k, t) => { const v = r[k]; if (v == null) return null; return t === 'c' ? -Math.abs(v) : t === 'x' ? -v : v; };
+    const latest = k => { const r = cols.find(x => x[k] != null); return r ? r[k] : 0; };
+    const pounds = lines !== ST_OTHER;
+    const head = `<tr><th scope="col"><span class="vh">Line</span></th>${cols.map((r, i) => `<th scope="col"${i > 1 ? ` class="c${i + 1}"` : ''}>${esc(shortD(r.d).replace(/^\d+ /, ''))}${pounds ? '<small>£</small>' : ''}</th>`).join('')}</tr>`;
+    const body = used.map(([k, l, t]) => {
+      if (t === 'h') return `<tr class="st-h"><td colspan="${cols.length + 1}">${esc(l)}</td></tr>`;
+      const lab = Array.isArray(l) ? l[latest(k) < 0 ? 1 : 0] : k === 'tax' && latest(k) < 0 ? 'Tax credit' : l;
+      return `<tr${t === 's' ? ' class="st-s"' : t === 't' ? ' class="st-t"' : ''}><td class="st-l">${esc(lab)}</td>${cols.map((r, i) => { const v = val(r, k, t); return `<td${i > 1 ? ` class="c${i + 1}"` : ''}>${v == null ? '<span class="na">—</span>' : t === 'n' ? gb(v) : pounds ? stNum(v) : '£' + stNum(v)}</td>`; }).join('')}</tr>`;
+    }).join('');
+    return `<div class="tblw"><table class="tbl lawt fin stmt"><thead>${head}</thead><tbody>${body}</tbody></table></div>`;
+  }
   const today = new Date().toISOString().slice(0, 10), past = d => d && d < today;
   const plural = (v, a, b = a + 's') => `${gb(v)} ${v === 1 ? a : b}`;
   const gbp = v => '£' + gb(Math.round(v));
@@ -53,7 +76,8 @@ const SOC_SVG = {"facebook": "<svg class=\"si\" viewBox=\"0 0 24 24\" fill=\"cur
     if (f.ofsH) main += f.ofsH; // Ofsted registrations, drawn by the build
     if (f.olicH) main += f.olicH; // operator licences, drawn by the build
     if (f.conH) main += f.conH;
-    if (f.hseH) main += f.hseH; // HSE notices, drawn by the build // public sector contracts, drawn by the build
+    if (f.hseH) main += f.hseH;
+    if (f.eaH) main += f.eaH; // Environment Agency enforcement, drawn by the build // HSE notices, drawn by the build // public sector contracts, drawn by the build
     if (f.fee && f.fee.p && W) {
       const keys = Object.keys(C.pk).filter(k => f.fee.p[k]), pgs = [...new Set(keys.map(k => f.fee.p[k][2]))];
       main += card('prices', `${esc(f.nm)}’s published prices`, `<span class="mute" style="font-size:13px">Read ${esc(shortD(f.fee.at))}</span>`, kv(keys.map(k => { const [lo, hi, , b250] = f.fee.p[k];
@@ -61,10 +85,9 @@ const SOC_SVG = {"facebook": "<svg class=\"si\" viewBox=\"0 0 24 24\" fill=\"cur
         + `<p class="note">As published on ${esc(W.host)}: ${pgs.map(i => f.fee.pages[i] ? `<a href="${esc(f.fee.pages[i])}" rel="nofollow noopener" target="_blank">${esc(pageName(f.fee.pages[i]))} ↗</a>` : '').filter(Boolean).join(', ')}. Shown before VAT and without third-party costs such as searches, Land Registry or court fees. What’s included varies, so check the firm’s own page.</p>`);
     }
     if (f.fin && f.fin.length) {
-      const cols = [['emp', 'Employees', gb], ['turn', 'Turnover', money], ['profit', 'Profit', money], ['net', 'Net assets', money], ['cash', 'Cash', money], ['nca', 'Net current assets', money], ['debt', 'Owed to the firm', money], ['cr1', 'Owes within a year', money], ['cr2', 'Owes after a year', money], ['ret', 'Retained profits', money]].filter(([k]) => f.fin.some(r => r[k] != null) && !((k === 'turn' || k === 'profit') && f.fin.some(r => r.gross != null || r.op != null || r.pbt != null || r.staff != null || r.dirpay != null)));
-      const rows = [...f.fin].reverse(), plc = [['turn', 'Turnover'], ['gross', 'Gross profit'], ['op', 'Operating profit'], ['pbt', 'Profit before tax'], ['profit', 'Profit after tax'], ['staff', 'Staff costs'], ['dirpay', 'Directors’ pay'], ['talcl', 'Capital employed']].filter(([k]) => rows.some(r => r[k] != null));
-      const pl = rows.some(r => r.gross != null || r.op != null || r.pbt != null || r.staff != null || r.dirpay != null) ? `<h3 class="finh">Profit and loss</h3><div class="tblw"><table class="tbl lawt fin"><thead><tr><th>Year to</th>${plc.map(c => `<th>${c[1]}</th>`).join('')}</tr></thead><tbody>${rows.map(r => `<tr><td>${esc(shortD(r.d))}</td>${plc.map(([k]) => `<td>${r[k] != null ? money(r[k]) : '<span class="na">—</span>'}</td>`).join('')}</tr>`).join('')}</tbody></table></div>` : '';
-      main += card('money', `${esc(f.nm)} accounts`, '<span class="mute" style="font-size:13px">From filed accounts</span>', `<div class="tblw"><table class="tbl lawt fin"><thead><tr><th>Year to</th>${cols.map(c => `<th>${c[1]}</th>`).join('')}</tr></thead><tbody>${[...f.fin].reverse().map(r => `<tr><td>${esc(shortD(r.d))}</td>${cols.map(([k, , fm]) => `<td>${r[k] != null ? fm(r[k]) : '<span class="na">—</span>'}</td>`).join('')}</tr>`).join('')}</tbody></table></div>${pl}<p class="note">Read from the accounts filed at Companies House. “Owes within a year” and “after a year” are what the firm owes suppliers, lenders and HMRC. Retained profits are the profits kept in the business over the years.</p>`);
+      const rows = [...f.fin].reverse();
+      const stP = stmt(rows, ST_PL), stB = stmt(rows, ST_BS), stO = stmt(rows, ST_OTHER);
+      main += card('money', `${esc(f.nm)} accounts`, '<span class="mute" style="font-size:13px">From filed accounts</span>', `${stP ? `<h3 class="finh">Profit and loss account</h3>${stP}` : ''}${stB ? `<h3 class="finh">Balance sheet</h3>${stB}` : ''}${stO ? `<h3 class="finh">${stP || stB ? 'Other figures' : 'Figures'}</h3>${stO}` : ''}<p class="note">Read from the accounts filed at Companies House, line for line, in pounds; costs and what the firm owes are in brackets. Small firms can file shortened accounts with no profit and loss account, and lines a firm didn’t file are left out.</p>`);
     }
     if (f.bigH) main += f.bigH; // payment practices and pay gap, drawn by the build
     main += card('company', `${esc(f.nm)} on Companies House`, pill, kv([
@@ -94,7 +117,7 @@ const SOC_SVG = {"facebook": "<svg class=\"si\" viewBox=\"0 0 24 24\" fill=\"cur
     const glance = [...(W ? [['Website', `<a href="${esc(W.url)}" rel="nofollow noopener" target="_blank">${esc(W.host)}</a>`]] : []), ['Company number', `<a href="${ch}" rel="nofollow noopener" target="_blank">${esc(f.n)}</a>`], ['Type', esc(f.t)], ['Town', f.town && C.town[f.town] ? `<a href="${C.town[f.town]}">${esc(f.town)}</a>` : esc(f.town || '—')], W && W.acc && W.acc.length ? ['Names', esc(W.acc.slice(0, 3).map(a => (C.accn[a] || a).replace(/ member$/, '')).join(', '))] : ['Nation', esc(f.nat)], ['Accounts', esc(f.acc[0])]];
     const stats = [f.inc && [f.inc.slice(0, 4), 'Founded'], [`${f.sc}/6`, 'Checks passed'], f.emp != null ? [gb(f.emp), 'Employees'] : [String((f.own || []).length), 'Owners named'], f.yrs != null && [String(f.yrs), f.yrs === 1 ? 'Year trading' : 'Years trading']].filter(Boolean);
     const sk = {ok:'Active on Companies House', od:'Active, filings overdue', so:'Proposal to strike off'}[f.sk] || f.st;
-    const nav = ['overview', 'insolvency', 'score', 'web', 'cqc', 'ofsted', 'licence', 'contracts', 'hse', 'prices', 'money', 'pay', 'company', 'owners', 'directors', 'regulator'].filter(id => main.includes(`id="${id}"`));
+    const nav = ['overview', 'insolvency', 'score', 'web', 'cqc', 'ofsted', 'licence', 'contracts', 'hse', 'ea', 'prices', 'money', 'carbon', 'pay', 'company', 'owners', 'directors', 'regulator'].filter(id => main.includes(`id="${id}"`));
     const LBL = {overview:'Overview', score:'Checks', web:'Website', cqc:'CQC', ofsted:'Ofsted', licence:'Licence', contracts:'Contracts', hse:'HSE notices', prices:'Prices', money:'Accounts', pay:'Paying suppliers', company:'Company', owners:'Owners', directors:'Directors', insolvency:'Insolvency', regulator:'Hiring checks'};
     root.innerHTML = `<header class="phero bhero hb" id="top"><div class="bgrid" aria-hidden="true"></div><div class="wrap"><div class="bh"><div class="bhl"><p class="pk"><i class="k-${f.sk === 'ok' ? 'ok' : f.sk === 'ins' ? 'nm' : f.sk}"></i>${esc(sk)}</p><div class="idb">${mono}<div><h1>${esc(f.nm)}</h1><div class="sub">${[f.llp ? 'LLP' : '⟪Firm⟫', f.town, f.inc && 'since ' + f.inc.slice(0, 4)].filter(Boolean).map(esc).join(' · ')}</div></div></div>`
       + `<p class="abt">${esc(f.llp ? `Limited liability partnership registered in ${f.nat}.` : `⟪Firm⟫ at Companies House, based in ${f.town || f.nat}.`)}</p><div class="acts">${W ? `<a class="b1" href="${esc(W.url)}" rel="nofollow noopener" target="_blank">Visit ${esc(W.host)} ↗</a>` : `<a class="b1" href="${ch}" rel="nofollow noopener" target="_blank">View on Companies House ↗</a>`}<a class="b2" href="#regulator">How to check ⟪a_pro⟫</a></div></div>`

@@ -47,6 +47,7 @@ const BIGD = fs.existsSync('data/bigfirm.json') ? read('data/bigfirm.json') : {}
 const OFSD = fs.existsSync('data/ofsted.json') ? read('data/ofsted.json') : {}, OFSM = OFSD['~'] || null;
 // HSE enforcement notices (tools/hse-pull.mjs): {n: [[notice no, type, date, local authority, activity]]}
 const HSED = fs.existsSync('data/hse.json') ? read('data/hse.json') : {}, HSEM = HSED['~'] || null;
+const EAD = fs.existsSync('data/ea.json') ? read('data/ea.json') : {}, EAM = EAD['~'] || null;
 const CONTD = fs.existsSync('data/contracts.json') ? read('data/contracts.json') : {}, CONT_ON = Object.keys(CONTD).length > 0;
 const SNAPS = fs.existsSync('data/snapshots') ? fs.readdirSync('data/snapshots').filter(f => /^\d{4}-\d{2}\.json$/.test(f)).sort().map(f => read('data/snapshots/' + f)) : [];
 const NOW = new Date((SRC.companiesPulled || new Date().toISOString()).slice(0, 10) + 'T12:00:00Z');
@@ -158,7 +159,7 @@ const F = RAW.map(r => {
   const out = SHELL.test(r.name) ? 'shell' : NOT_LAW_BODY.test(r.name) ? 'not-firm' : r.why !== 'sic' && NOT_FIRM.test(r.name) ? 'not-firm' : (r.acc.cat || '').toUpperCase() === 'DORMANT' ? 'dormant' : '';
   const emp = [...fin].reverse().find(x => x.emp != null);
   const ofr = OFFD[r.n], offs = ofr ? ofr.o.map(([name, role, from, to]) => ({name:offName(name, role), role, from, to})) : [];
-  return {...r, con:CONTD[r.n] || null, olic:OLICD[r.n] || null, big:BIGD[r.n] || null, ofs:OFSD[r.n] || null, hse:HSED[r.n] || null, nm, town, pc, nation, region: regionOf(nation, pc, town), own, exOwn, fin, web, fee, chg, emp: emp ? emp.emp : null, empD: emp ? emp.d : null, stmt, dirs:offs.filter(o => !o.to), exDirs:offs.filter(o => o.to).sort((a, z) => z.to.localeCompare(a.to)), exN:ofr ? (ofr.r ?? 0) : 0, offAt:ofr ? ofr.at : null, nDir:ofr ? offs.filter(o => !o.to && isBoard(o.role)).length : null, ins:INSD[r.n] && INSD[r.n].c.length ? INSD[r.n].c : null, cqc:CQCM && CQCD[r.n] && CQCD[r.n].l ? CQCD[r.n] : null, stKey: st, accL, accR, ck, sc: Object.values(ck).filter(Boolean).length, yrs: yrsSince(r.inc), out};
+  return {...r, con:CONTD[r.n] || null, olic:OLICD[r.n] || null, big:BIGD[r.n] || null, ofs:OFSD[r.n] || null, hse:HSED[r.n] || null, ea:EAD[r.n] || null, nm, town, pc, nation, region: regionOf(nation, pc, town), own, exOwn, fin, web, fee, chg, emp: emp ? emp.emp : null, empD: emp ? emp.d : null, stmt, dirs:offs.filter(o => !o.to), exDirs:offs.filter(o => o.to).sort((a, z) => z.to.localeCompare(a.to)), exN:ofr ? (ofr.r ?? 0) : 0, offAt:ofr ? ofr.at : null, nDir:ofr ? offs.filter(o => !o.to && isBoard(o.role)).length : null, ins:INSD[r.n] && INSD[r.n].c.length ? INSD[r.n].c : null, cqc:CQCM && CQCD[r.n] && CQCD[r.n].l ? CQCD[r.n] : null, stKey: st, accL, accR, ck, sc: Object.values(ck).filter(Boolean).length, yrs: yrsSince(r.inc), out};
 });
 // slugs: the firm's name, with the company number added where two names collide
 { const seen = {}; for (const f of F) { const s = slugify(f.nm) || f.n.toLowerCase(); seen[s] = (seen[s] || 0) + 1; }
@@ -219,6 +220,29 @@ const mono = f => f.nm.replace(/^The /i, '').split(/[\s&]+/).filter(w => /^[A-Za
 // ---------- money, areas, socials, timeline ----------
 const money = v => { if (v == null) return ''; const a = Math.abs(v), s = v < 0 ? '\u2212' : ''; return s + '\u00A3' + (a >= 1e6 ? (a / 1e6).toFixed(a >= 1e7 ? 0 : 1).replace(/\.0$/, '') + 'm' : a >= 1e3 ? Math.round(a / 1e3) + 'k' : gb(a)); };
 const shortD = memo(d => new Date(d + 'T12:00:00Z').toLocaleDateString('en-GB', {day:'numeric', month:'short', year:'numeric', timeZone:'UTC'}));
+// the accounts as statements: [key, label, kind] where kind is '' (a line), 's' (a subtotal), 't' (the bottom line),
+// 'c' (a cost: shown in brackets), 'h' (a heading); a label [profit, loss] follows the sign of the latest figure
+const ST_PL = [['turn', 'Turnover'], ['cos', 'Cost of sales', 'c'], ['gross', ['Gross profit', 'Gross loss'], 's'], ['dist', 'Distribution costs', 'c'], ['admin', 'Administrative expenses', 'c'], ['ooi', 'Other operating income'], ['op', ['Operating profit', 'Operating loss'], 's'], ['intr', 'Interest receivable and similar income'], ['intp', 'Interest payable and similar expenses', 'c'], ['pbt', ['Profit before taxation', 'Loss before taxation'], 's'], ['tax', 'Tax on profit', 'x'], ['profit', ['Profit for the financial year', 'Loss for the financial year'], 't']];
+const ST_BS = [['', 'Fixed assets', 'h'], ['intang', 'Intangible assets'], ['tang', 'Tangible assets'], ['inv', 'Investments'], ['fa', 'Total fixed assets', 's'], ['', 'Current assets', 'h'], ['stock', 'Stocks'], ['debt', 'Debtors'], ['cash', 'Cash at bank and in hand'], ['ca', 'Total current assets', 's'], ['cr1', 'Creditors: amounts falling due within one year', 'c'], ['accr', 'Accruals and deferred income', 'c'], ['nca', ['Net current assets', 'Net current liabilities'], 's'], ['talcl', 'Total assets less current liabilities', 's'], ['cr2', 'Creditors: amounts falling due after more than one year', 'c'], ['prov', 'Provisions for liabilities', 'c'], ['net', ['Net assets', 'Net liabilities'], 't'], ['', 'Capital and reserves', 'h'], ['shc', 'Called up share capital'], ['ret', 'Profit and loss account']];
+const ST_OTHER = [['emp', 'Average number of employees', 'n'], ['staff', 'Staff costs'], ['dirpay', 'Directors’ remuneration']];
+const stNum = v => (v < 0 ? '(' : '') + gb(Math.abs(Math.round(v))) + (v < 0 ? ')' : '');
+function stmt(rows, lines) {
+  const cols = rows.slice(0, 4);
+  // a heading only shows when a line under it does; a section with fewer than two lines isn't a statement
+  const has = k => k && cols.some(r => r[k] != null);
+  const used = lines.filter(([k, , t], i) => { if (t !== 'h') return has(k); for (const [k2, , t2] of lines.slice(i + 1)) { if (t2 === 'h') return false; if (has(k2)) return true; } return false; });
+  if (used.filter(([, , t]) => t !== 'h').length < (lines === ST_OTHER ? 1 : 2)) return '';
+  const val = (r, k, t) => { const v = r[k]; if (v == null) return null; return t === 'c' ? -Math.abs(v) : t === 'x' ? -v : v; };
+  const latest = k => { const r = cols.find(x => x[k] != null); return r ? r[k] : 0; };
+  const pounds = lines !== ST_OTHER;
+  const head = `<tr><th scope="col"><span class="vh">Line</span></th>${cols.map((r, i) => `<th scope="col"${i > 1 ? ` class="c${i + 1}"` : ''}>${esc(shortD(r.d).replace(/^\d+ /, ''))}${pounds ? '<small>£</small>' : ''}</th>`).join('')}</tr>`;
+  const body = used.map(([k, l, t]) => {
+    if (t === 'h') return `<tr class="st-h"><td colspan="${cols.length + 1}">${esc(l)}</td></tr>`;
+    const lab = Array.isArray(l) ? l[latest(k) < 0 ? 1 : 0] : k === 'tax' && latest(k) < 0 ? 'Tax credit' : l;
+    return `<tr${t === 's' ? ' class="st-s"' : t === 't' ? ' class="st-t"' : ''}><td class="st-l">${esc(lab)}</td>${cols.map((r, i) => { const v = val(r, k, t); return `<td${i > 1 ? ` class="c${i + 1}"` : ''}>${v == null ? '<span class="na">—</span>' : t === 'n' ? gb(v) : pounds ? stNum(v) : '£' + stNum(v)}</td>`; }).join('')}</tr>`;
+  }).join('');
+  return `<div class="tblw"><table class="tbl lawt fin stmt"><thead>${head}</thead><tbody>${body}</tbody></table></div>`;
+}
 const AREA = CFG.areas; // services the crawler reads from firms' websites: {key: label}
 const SOCN = {li:['LinkedIn', 'in'], fb:['Facebook', 'facebook'], x:['X', 'x'], ig:['Instagram', 'instagram'], yt:['YouTube', 'youtube'], tt:['TikTok', 'tiktok']};
 // social brand icons, inline (Simple Icons, CC0); LinkedIn as the plain "in" mark
@@ -541,6 +565,33 @@ function hseHtml(f) {
     ['Latest', esc(longD(L[0][2]))],
   ]) + `<div class="tblw"><table class="tbl lawt cont"><thead><tr><th scope="col">Issued</th><th scope="col">Notice</th><th scope="col">Local authority</th><th scope="col">Notice number</th></tr></thead><tbody>${L.slice(0, 15).map(row).join('')}</tbody></table></div>`
     + `<p class="note">From the Health and Safety Executive\u2019s public register of enforcement notices in Great Britain, read ${esc(shortD(HSEM.at))}. An improvement notice requires a firm to put something right by a deadline; a prohibition notice stops an activity until a risk is dealt with. A notice is not a prosecution or a conviction, and the firm may have appealed it. Matched by the firm\u2019s exact registered name and date; HSE\u2019s register names the recipient but gives no company number. Contains public sector information licensed under the Open Government Licence v3.0.</p></section>`;
+}
+// Environment Agency card: cautions, prosecutions and enforcement notices on the Agency's public register (England)
+const EA_REG = 'https://environment.data.gov.uk/public-register/view/search-enforcement-action';
+function eaHtml(f) {
+  const L = f.ea; if (!L || !L.length) return '';
+  const row = x => `<tr><td>${esc(shortD(x[1]))}</td><td>${esc(x[2])}</td><td>${esc(x[3])}</td><td>${esc(x[4])}</td></tr>`;
+  return `<section class="card" id="ea"><header><h2 style="font-size:16px">${esc(f.nm)} on the Environment Agency\u2019s enforcement register</h2><span class="mute" style="font-size:13px">${plural(L.length, 'action')}</span></header>` + kv([
+    ['Actions', gb(L.length)],
+    ['Latest', `${esc(longD(L[0][1]))} <span class="mute">\u00B7 ${esc(L[0][2].toLowerCase())}</span>`],
+  ]) + `<div class="tblw"><table class="tbl lawt cont"><thead><tr><th scope="col">Date</th><th scope="col">Action</th><th scope="col">Under</th><th scope="col">Area</th></tr></thead><tbody>${L.slice(0, 15).map(row).join('')}</tbody></table></div>`
+    + `<p class="note">From the Environment Agency\u2019s <a href="${EA_REG}" rel="nofollow noopener">public register of enforcement actions</a> in England, read ${esc(shortD(EAM.at))}: formal cautions, prosecutions and enforcement notices it has taken against companies since 2000. The register names the company and an address but gives no company number, so an action is matched only when the name is exactly the firm\u2019s registered name, the firm already existed on the date, and the address shares its postcode or town. Contains Environment Agency information \u00A9 Environment Agency and/or database right.</p></section>`;
+}
+// Energy and carbon: the headline figures large firms report in their directors' report (Streamlined Energy and
+// Carbon Reporting), read from the text of the filed accounts
+function carbonHtml(f) {
+  const R = f.fin.filter(r => r.ghg != null || r.kwh != null); if (!R.length) return '';
+  const L = R[R.length - 1], P = R.length > 1 ? R[R.length - 2] : null;
+  const chg = (k, u) => P && P[k] != null && L[k] != null && P[k] ? ` <span class="mute">\u00B7 ${L[k] >= P[k] ? 'up' : 'down'} ${Math.abs(Math.round((L[k] / P[k] - 1) * 100))}% on the year to ${esc(shortD(P.d))}</span>` : '';
+  const t = v => v >= 100 ? gb(Math.round(v)) : String(Math.round(v * 10) / 10);
+  const emp = L.emp || null;
+  const series = R.filter(r => r.ghg != null).slice(-6).map(r => ['YE ' + shortD(r.d).replace(/^\d+ /, ''), r.ghg, `<b>${t(r.ghg)} t</b> CO\u2082e, year to ${esc(shortD(r.d))}`]);
+  return `<section class="card" id="carbon"><header><h2 style="font-size:16px">${esc(f.nm)} energy and carbon</h2><span class="mute" style="font-size:13px">Year to ${esc(shortD(L.d))}</span></header>` + kv([
+    ['Greenhouse gas emissions', L.ghg != null ? `${t(L.ghg)} tonnes CO\u2082e${chg('ghg')}` : ''],
+    ['Energy used', L.kwh != null ? `${gb(L.kwh)} kWh${chg('kwh')}` : ''],
+    ['Per employee', L.ghg != null && emp ? `${t(L.ghg / emp)} tonnes CO\u2082e <span class="mute">\u00B7 worked out from ${plural(emp, 'employee')}</span>` : ''],
+  ]) + (series.length >= 2 ? `<div class="fcharts"><div class="fch"><h3>Emissions, tonnes CO\u2082e</h3>${colChart('Greenhouse gas emissions by year', series, {fmt: v => t(v) + ' t'})}</div></div>` : '')
+    + `<p class="note">As ${esc(f.nm)} reported them in the energy and carbon section of its directors\u2019 report (Streamlined Energy and Carbon Reporting), filed with its accounts at Companies House: total gross emissions in tonnes of CO\u2082 equivalent and total energy used. Large companies must report these each year; what each firm counts (scopes, transport, business travel) can differ. <a href="${chUrl(f.n)}/filing-history" rel="nofollow noopener">Filed accounts \u2197</a></p></section>`;
 }
 // Paying suppliers and staff: what a larger firm must publish (payment practices, gender pay gap, modern slavery)
 const pct = v => v == null ? '' : `${Math.round(v * 10) / 10}%`;
@@ -895,6 +946,7 @@ const dynData = f => strip({
   olicH:f.olic ? olicHtml(f) : null,
   ofsH:f.ofs ? ofsHtml(f) : null,
   hseH:f.hse ? hseHtml(f) : null,
+  eaH:f.ea ? eaHtml(f) : null,
   bigH:f.big ? bigHtml(f) : null,
   conH:f.con ? conHtml(f) : null,
   fee:f.fee ? {at:f.fee.at, pages:f.fee.pages, p:Object.fromEntries(Object.keys(PK).filter(k => f.fee.p[k]).map(k => [k, [f.fee.p[k].lo, f.fee.p[k].hi, f.fee.p[k].pg, f.fee.p[k].b250]]))} : null,
@@ -909,7 +961,7 @@ function dynFirmPage() {
 }
 
 // ---------- firm pages ----------
-const SECL = {score:'Checks', web:'Website', cqc:'CQC', ofsted:'Ofsted', licence:'Licence', contracts:'Contracts', hse:'HSE notices', pay:'Paying suppliers', money:'Accounts', company:'Company', charges:'Borrowing', owners:'Owners', directors:'Directors', insolvency:'Insolvency', history:'Timeline', regulator:'Hiring checks', faq:'Quick answers'};
+const SECL = {score:'Checks', web:'Website', cqc:'CQC', ofsted:'Ofsted', licence:'Licence', contracts:'Contracts', hse:'HSE notices', ea:'Environment Agency', carbon:'Energy and carbon', pay:'Paying suppliers', money:'Accounts', company:'Company', charges:'Borrowing', owners:'Owners', directors:'Directors', insolvency:'Insolvency', history:'Timeline', regulator:'Hiring checks', faq:'Quick answers'};
 const secnav = main => {
   const ids = [...main.matchAll(/<section class="card" id="([a-z]+)"/g)].map(m => m[1]).filter((v, i, a) => SECL[v] && a.indexOf(v) === i);
   return `<nav class="secnav" id="secnav" aria-label="On this page"><a href="#overview">Overview</a>${ids.map(id => `<a href="#${id}">${SECL[id]}</a>`).join('')}<a href="#related">Nearby</a></nav>`;
@@ -990,6 +1042,7 @@ function firmPage(f) {
       ['Website', `<a href="${esc(W.url)}" rel="nofollow noopener">${esc(W.host)} \u2197</a>`],
       ['Phone', W.tel ? `${telA(W.tel)} <span class="mute">\u00B7 from the site</span>` : ''],
       ['Accreditations named', W.acc && W.acc.length ? `${W.acc.map(a => esc(ACCN[a] || a)).join(', ')} <span class="mute">\u00B7 as named on the site</span>` : '<span class="mute">None found on the pages we read</span>'],
+      ['Green record', (() => { const g = [W.nz && `Net zero by ${W.nz}`, W.crp && `<a href="${esc(W.crp)}" rel="nofollow noopener">Carbon reduction plan \u2197</a>`, W.sbti && 'Names a science-based target', (W.acc || []).includes('iso14001') && 'ISO 14001'].filter(Boolean); return g.length ? `${g.join(' \u00B7 ')} <span class="mute">\u00B7 as the firm states it</span>` : ''; })()],
       ['Offices listed', W.pcs && W.pcs.length ? `${plural(W.pcs.length, 'postcode')}: ${W.pcs.slice(0, 8).map(esc).join(', ')}${W.pcs.length > 8 ? '\u2026' : ''}` : ''],
       ['Careers page', W.careers ? `<a href="${esc(W.careers)}" rel="nofollow noopener">Open \u2197</a>` : ''],
     ]) + (W.areas && W.areas.length ? `<div class="chips"><span class="mute" style="font-size:13px;width:100%">Services named on the site</span>${W.areas.map(a => `<span class="chip">${esc(AREA[a] || a)}</span>`).join('')}</div>` : '')
@@ -1001,12 +1054,11 @@ function firmPage(f) {
   main += olicHtml(f);
   main += conHtml(f);
   main += hseHtml(f);
-  // accounts figures: a small chart per figure over the years, then the table
+  main += eaHtml(f);
+  // accounts figures: a small chart per figure over the years, then the accounts set out as the firm filed them:
+  // profit and loss account and balance sheet, line by line, latest year first, costs in brackets
   if (f.fin.length) {
-    const cols = [['emp', 'Employees', v => gb(v)], ['turn', 'Turnover', money], ['profit', 'Profit', money], ['net', 'Net assets', money], ['cash', 'Cash', money], ['nca', 'Net current assets', money], ['debt', 'Owed to the firm', money], ['cr1', 'Owes within a year', money], ['cr2', 'Owes after a year', money], ['ret', 'Retained profits', money]].filter(([k]) => f.fin.some(r => r[k] != null) && !((k === 'turn' || k === 'profit') && f.fin.some(r => r.gross != null || r.op != null || r.pbt != null || r.staff != null || r.dirpay != null)));
     const rows = [...f.fin].reverse().slice(0, 6);
-    const plc = [['turn', 'Turnover'], ['gross', 'Gross profit'], ['op', 'Operating profit'], ['pbt', 'Profit before tax'], ['profit', 'Profit after tax'], ['staff', 'Staff costs'], ['dirpay', 'Directors\u2019 pay'], ['talcl', 'Capital employed']].filter(([k]) => rows.some(r => r[k] != null));
-    const pl = rows.some(r => r.gross != null || r.op != null || r.pbt != null || r.staff != null || r.dirpay != null) ? `<h3 class="finh">Profit and loss</h3><div class="tblw"><table class="tbl lawt fin"><thead><tr><th scope="col">Year to</th>${plc.map(([, l]) => `<th scope="col">${l}</th>`).join('')}</tr></thead><tbody>${rows.map(r => `<tr><td>${esc(shortD(r.d))}</td>${plc.map(([k]) => `<td>${r[k] != null ? money(r[k]) : '<span class="na">\u2014</span>'}</td>`).join('')}</tr>`).join('')}</tbody></table></div>` : '';
     const e = f.fin.filter(r => r.emp != null), n = f.fin.filter(r => r.net != null);
     const trend = [e.length > 1 ? (e[e.length - 1].emp === e[e.length - 2].emp ? `Average employees stayed at ${gb(e[e.length - 1].emp)} in the year to ${shortD(e[e.length - 1].d)}.` : `Average employees went from ${gb(e[e.length - 2].emp)} to ${gb(e[e.length - 1].emp)} in the year to ${shortD(e[e.length - 1].d)}.`) : '', n.length > 1 ? `Net assets ${n[n.length - 1].net >= n[n.length - 2].net ? 'rose' : 'fell'} from ${money(n[n.length - 2].net)} to ${money(n[n.length - 1].net)}.` : ''].filter(Boolean).join(' ');
     // charts: figures with two or more years, all zero or above (one axis from zero), most useful first
@@ -1015,7 +1067,9 @@ function firmPage(f) {
       .map(([k, l, fm]) => [l, fm, yrs.filter(r => r[k] != null).map(r => [yl(r.d), r[k], `<b>${fm(r[k])}</b> ${esc(l.toLowerCase())}, year to ${esc(shortD(r.d))}`])])
       .filter(([, , d]) => d.length >= 2 && d.every(x => x[1] >= 0)).slice(0, 4);
     const viz = charts.length ? `<div class="fcharts">${charts.map(([l, fm, d]) => `<div class="fch"><h3>${esc(l)}</h3>${colChart(`${l} by year`, d, {fmt:fm})}</div>`).join('')}</div>` : '';
-    main += `<section class="card" id="money"><header><h2 style="font-size:16px">${esc(f.nm)} accounts</h2><span class="mute" style="font-size:13px">From filed accounts</span></header>${trend ? `<p>${esc(trend)}</p>` : ''}${viz}<div class="tblw"><table class="tbl lawt fin"><thead><tr><th scope="col">Year to</th>${cols.map(([, l]) => `<th scope="col">${l}</th>`).join('')}</tr></thead><tbody>${rows.map(r => `<tr><td>${esc(shortD(r.d))}</td>${cols.map(([k, , fm]) => `<td>${r[k] != null ? fm(r[k]) : '<span class="na">—</span>'}</td>`).join('')}</tr>`).join('')}</tbody></table></div>${pl}<p class="note">Read from the accounts ${esc(f.nm)} filed at Companies House. Small firms can file shortened accounts, so turnover and profit are often not shown. “Owes within a year” and “after a year” are creditors: what the firm owes suppliers, lenders and HMRC. Retained profits are the profits kept in the business over the years. “Owed to the firm” is debtors: mostly fees billed and work in progress. <a href="${chUrl(f.n)}/filing-history" rel="nofollow noopener">Filed accounts ↗</a></p></section>`;
+    const stP = stmt(rows, ST_PL), stB = stmt(rows, ST_BS), stO = stmt(rows, ST_OTHER);
+    main += `<section class="card" id="money"><header><h2 style="font-size:16px">${esc(f.nm)} accounts</h2><span class="mute" style="font-size:13px">From filed accounts</span></header>${trend ? `<p>${esc(trend)}</p>` : ''}${viz}${stP ? `<h3 class="finh">Profit and loss account</h3>${stP}` : ''}${stB ? `<h3 class="finh">Balance sheet</h3>${stB}` : ''}${stO ? `<h3 class="finh">${stP || stB ? 'Other figures' : 'Figures'}</h3>${stO}` : ''}<p class="note">Read from the accounts ${esc(f.nm)} filed at Companies House, line for line, in pounds; costs and what the firm owes are in brackets. Small firms can file shortened accounts with no profit and loss account, and lines a firm didn’t file are left out. <a href="${chUrl(f.n)}/filing-history" rel="nofollow noopener">Filed accounts ↗</a></p></section>`;
+    main += carbonHtml(f);
   }
   main += bigHtml(f);
   // company
@@ -1058,6 +1112,7 @@ function firmPage(f) {
     if (f.cqc && f.cqc.since) T.push([f.cqc.since, 'Registered with the Care Quality Commission']);
     if (f.ofs) for (const x of f.ofs) if (x[4]) T.push([x[4], `Registered a ${x[1].replace(/:.*$/, '').toLowerCase()} with Ofsted`]);
     if (f.hse) for (const x of f.hse.slice(0, 5)) T.push([x[2], `HSE ${x[1].toLowerCase()} notice`]);
+    if (f.ea) for (const x of f.ea.slice(0, 5)) T.push([x[1], `Environment Agency: ${x[2].toLowerCase()}`]);
     if (f.con) { const S = conSum(f.con); if (S.first !== '9999') T.push([S.first, `First public sector contract: ${f.con.find(r => r[1] === S.first)[2]}`]); if (S.last && S.last !== S.first) T.push([S.last, `Latest public sector contract: ${f.con.find(r => r[1] === S.last)[2]}`]); }
     const finD = new Set(f.fin.map(r => r.d));
     for (const r of f.fin) T.push([r.d, `Year end: ${[r.emp != null && plural(r.emp, 'employee'), r.net != null && 'net assets ' + money(r.net), r.turn != null && 'turnover ' + money(r.turn)].filter(Boolean).join(', ') || 'accounts filed'}`]);
@@ -1081,6 +1136,7 @@ function firmPage(f) {
   if (f.big && f.big.gpg && f.big.gpg[0] && f.big.gpg[0][2] != null) { const G = f.big.gpg[0]; qa.push([`What is ${f.nm}’s gender pay gap?`, `In its ${G[0]} report, ${f.nm}’s median hourly pay was ${G[2] === 0 ? 'the same for women and men' : G[2] > 0 ? `${pct(G[2])} lower for women than for men` : `${pct(-G[2])} higher for women than for men`}${G[4] != null ? `, and women made up ${pct(G[4])} of its top-paid quarter` : ''}.`]); }
   if (f.ofs) { const S = ofsSum(f.ofs); qa.push([`Is ${f.nm} registered with Ofsted?`, `Yes. ${f.nm} runs ${plural(f.ofs.length, 'Ofsted-registered setting')}${S.homes ? `, ${S.homes === f.ofs.length ? (S.homes === 1 ? 'a children\u2019s home' : 'all children\u2019s homes') : `${plural(S.homes, 'children\u2019s home')} among them`}` : ''}${S.places ? `, with ${plural(S.places, 'place')}` : ''}.${S.rates.length ? ` Latest judgements: ${S.rates.join(', ')}.` : ''}`]); }
   if (f.hse) qa.push([`Has ${f.nm} had a Health and Safety Executive notice?`, `HSE\u2019s public register lists ${plural(f.hse.length, 'enforcement notice')} for ${f.nm} in the last five years, the latest a ${f.hse[0][1].toLowerCase()} notice issued on ${longD(f.hse[0][2])}. A notice requires a firm to put something right or stop an activity; it is not a conviction.`]);
+  if (f.ea) qa.push([`Has the Environment Agency taken action against ${f.nm}?`, `The Environment Agency\u2019s public register lists ${plural(f.ea.length, 'enforcement action')} against ${f.nm}, the latest a ${f.ea[0][2].toLowerCase()} on ${longD(f.ea[0][1])} under the ${f.ea[0][3]}.`]);
   if (f.olic) { const L = f.olic, va = L.reduce((t, x) => t + x[3], 0); qa.push([`Does ${f.nm} have an operator licence?`, `Yes. ${f.nm} holds ${L.length === 1 ? `a ${(OLIC_TYPE[L[0][1]] || L[0][1]).toLowerCase()} operator licence (${L[0][0]})` : `${gb(L.length)} operator licences`}, authorised for ${plural(va, 'vehicle')}, according to the Traffic Commissioners’ register. ${L.every(x => x[2] === 'Valid') ? 'The register shows it as valid.' : `The register shows its status as ${[...new Set(L.map(x => x[2].toLowerCase()))].join(' and ')}.`}`]); }
   if (f.con) { const S = conSum(f.con); qa.push([`Has ${f.nm} won public sector contracts?`, `Yes. ${f.nm} has won ${plural(S.n, 'public sector contract')}${S.first !== '9999' ? ` since ${S.first.slice(0, 4)}` : ''}, published on Contracts Finder and Find a Tender${S.won ? `, worth ${money(S.won)} in contracts it won on its own` : ''}. ${S.buyers.length === 1 ? `Its buyer is ${S.buyers[0]}.` : `Its buyers include ${S.buyers.slice(0, 3).join(', ')}.`}${S.shared ? ` ${plural(S.shared, 'other award')} ${S.shared === 1 ? 'is' : 'are'} shared with other suppliers, such as a place on a framework.` : ''}`]); }
   if (f.emp != null) qa.push([`How many people work at ${f.nm}?`, `${f.nm} had an average of ${plural(f.emp, 'employee')} in the year to ${longD(f.empD)}, according to the accounts it filed at Companies House.`]);
@@ -1602,6 +1658,13 @@ const DATASETS = (() => {
       gaps:'HSE\u2019s register gives no company number, so a notice is matched only when the recipient\u2019s name is exactly the firm\u2019s registered name, the firm had that name on the date, and no other firm shares it. Notices served on sole traders, or on a firm under another name, aren\u2019t matched. Notices served by local councils aren\u2019t on HSE\u2019s register.',
       limits:'A notice is not a prosecution or a conviction, and may have been appealed or withdrawn. Notices leave the register after five years, and leave our pages with them.',
       accWhy:'Matched by exact registered name with date checks, not by company number.', covWhy:`${pctHas(LIVE, f => f.hse)}% of ⟪firms⟫ have a notice on the register.`}; })()] : []),
+    ...(EAM ? [(() => { const C = LIVE.filter(f => f.ea), recs = C.reduce((t, f) => t + f.ea.length, 0); return {s:'environment-agency-enforcement', h:'Environment Agency enforcement', short:'Environment Agency', kind:'Reported', acc:2, cov:1, records:recs, unit:'actions', updated:d(EAM.at), cadence:'Monthly',
+      what:`Formal cautions, prosecutions and enforcement notices the Environment Agency has taken against each ⟪firm⟫ in England since 2000: the date, kind of action, the law it was taken under and the area of the Agency\u2019s work.`,
+      source:[['Environment Agency: public register of enforcement actions', EA_REG]], licence:'Environment Agency public register data; contains Environment Agency information \u00A9 Environment Agency and/or database right',
+      fields:[['Action', 'Date, kind of action and the law it was taken under', 'Reported', pctHas(LIVE, f => f.ea)]],
+      gaps:'England only. The register gives no company number, so an action is matched only when the offender\u2019s name is exactly the firm\u2019s registered name, the firm existed on the date, and the address shares its postcode or town. Actions against sole traders, or a firm under another name, aren\u2019t matched.',
+      limits:'The register doesn\u2019t give the outcome or any fine. An enforcement notice is not a conviction.',
+      accWhy:'Matched by exact registered name with date and address checks, not by company number.', covWhy:`${pctHas(LIVE, f => f.ea)}% of ⟪firms⟫ have an action on the register.`}; })()] : []),
     ...(CONT_ON ? [(() => { const C = LIVE.filter(f => f.con), recs = C.reduce((t, f) => t + f.con.length, 0), last = C.reduce((m, f) => f.con[0] && f.con[0][1] > m ? f.con[0][1] : m, ''); return {s:'public-contracts', h:'Public sector contracts', short:'Contracts', kind:'Reported', acc:3, cov:1, records:recs, unit:'contract awards', updated:d(last || ISO.slice(0, 10)), cadence:'Monthly, from the award notices published since the last run',
       what:`Public sector contracts each ⟪firm⟫ has won: the buyer, what the contract is for, when it was awarded and its value, from award notices published on Contracts Finder (since 2015) and Find a Tender (since 2021).`,
       source:[['Contracts Finder: OCDS search API', 'https://www.contractsfinder.service.gov.uk/apidocumentation'], ['Find a Tender: OCDS release packages', 'https://www.find-tender.service.gov.uk/apidocumentation']], licence:'Open Government Licence v3.0',

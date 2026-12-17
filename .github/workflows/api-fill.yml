@@ -13,7 +13,7 @@ on:
         description: Only these sites, comma-separated (blank for all)
         default: ''
       what:
-        description: Readers to run, in order
+        description: Readers to run, in order (also reread - full accounts again, for newer lines)
         default: 'charges,insolvency,officers,accounts'
       minutes:
         description: Minutes for each site's job (at most 340)
@@ -83,6 +83,11 @@ jobs:
                 git fetch -q --depth 1 origin main && git checkout origin/main -- "sites/$S/data/accounts.json" 2>/dev/null || true
                 git checkout origin/main -- "sites/$S/data/accounts-api.json" 2>/dev/null || true
                 node tools/accounts-api.mjs --site "$S" $m || echo "::warning::accounts stopped early" ;;
+              reread)
+                # full accounts read again for the lines and energy and carbon figures added to the reader
+                git fetch -q --depth 1 origin main && git checkout origin/main -- "sites/$S/data/accounts.json" 2>/dev/null || true
+                git checkout origin/main -- "sites/$S/data/accounts-reread.json" 2>/dev/null || true
+                node tools/accounts-api.mjs --site "$S" --reread $m || echo "::warning::reread stopped early" ;;
               *) echo "unknown reader: $w" ;;
             esac
             echo "::endgroup::"
@@ -97,6 +102,7 @@ jobs:
             sites/${{ matrix.site }}/data/insolvency.json
             sites/${{ matrix.site }}/data/accounts.json
             sites/${{ matrix.site }}/data/accounts-api.json
+            sites/${{ matrix.site }}/data/accounts-reread.json
           if-no-files-found: ignore
           retention-days: 3
 

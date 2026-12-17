@@ -157,6 +157,7 @@ export function phoneOf(pages) {
   let best = null, top = 0; for (const [d, v] of score) if (v > top) { best = d; top = v; }
   return best;
 }
+const decodeURIComponentSafe = s => { try { return decodeURIComponent(s); } catch { return s; } };
 export function read(pages, base) {
   const home = pages[0].html, all = pages.map(p => p.html).join('\n');
   const out = {};
@@ -191,8 +192,19 @@ export function read(pages, base) {
   if (pcs.length) out.pcs = pcs;
   const car = pages.flatMap(p => anchors(p.html).map(a => ({...a, base: p.url}))).find(a => /careers?|vacanc|\bjobs?\b|join (our|the) team|work (with|for) us/i.test(a.text + ' ' + a.href));
   if (car) { const u = abs(car.href, car.base); if (u && new URL(u).hostname.replace(/^www\./, '') === new URL(base).hostname.replace(/^www\./, '')) out.careers = u; }
+  // green record, as the firm itself states it: a carbon reduction plan it links to (often a PDF), the year it aims
+  // to be net zero by, and whether it names a science-based target
+  const crp = pages.flatMap(p => anchors(p.html).map(a => ({...a, base: p.url}))).find(a => /carbon[\s_-]*reduction[\s_-]*plan|ppn[\s_-]*0?6[\s_\/-]*21/i.test(a.text + ' ' + decodeURIComponentSafe(a.href)));
+  if (crp) { const u = abs(crp.href, crp.base); if (u && /^https?:/.test(u)) out.crp = u; }
+  // only the firm's own target: the sentence says "we" or "our", and isn't about the UK's or the government's goal
+  for (const sen of t.split(/(?<=[.!?])\s+/)) {
+    const m = sen.match(/\bnet[\s-]?zero\b[^.!?]{0,70}?\b(?:by|in|before|target(?:\s+(?:of|year|date))?|no later than)\s+(20[2-6]\d)\b/i) || sen.match(/\bour\s+(20[2-6]\d)\s+net[\s-]?zero\b/i);
+    if (m && +m[1] >= 2025 && /\b(we|we're|our|us)\b/i.test(sen) && !/\b(UK|U\.K\.|government|country|nation|national|Britain|Paris|global|world)\b/i.test(sen)) { out.nz = +m[1]; break; }
+  }
+  if (/\bscience[\s-]based\s+targets?\b|\bSBTi\b/i.test(t)) out.sbti = 1;
   return out;
 }
+const GREEN_PAGE = /sustainab|net[\s_-]*zero|carbon|\besg\b|environmental[\s_-]*(polic|statement|commitment)|our[\s_-]*environment|corporate[\s_-]*(social[\s_-]*)?responsib|\bcsr\b/i;
 const EXTRA = /contact|about|accredit|privacy|legal|terms|regulat|complaint|cookie|disclaimer|notice|imprint|accessib/i;
 const nameWords = f => f.name.toLowerCase().replace(/&/g, ' and ').replace(/[^a-z0-9 ]+/g, ' ').split(/\s+/).filter(w => w.length > 2 && !SUFFIX.has(w) && !LAWW.has(w));
 function verified(pages, f, re) {
@@ -221,6 +233,11 @@ async function tryDomain(d, f, trust) {
   }
   if (!ok && trust) ok = trust;
   if (!ok) return null;
+  // one more page when the home page links to the firm's sustainability or environment page: that's where a net zero
+  // target or a carbon reduction plan is usually set out (never a PDF: those are only linked, not read)
+  const seen = new Set(pages.map(p => p.url.split('#')[0]));
+  const green = anchors(home.html).map(a => ({...a, u: abs(a.href, home.url)})).find(a => GREEN_PAGE.test(a.text + ' ' + a.href) && a.u && new URL(a.u).hostname === host && !seen.has(a.u.split('#')[0]) && !/\.pdf(\?|$)/i.test(a.u));
+  if (green) { const p = await page(green.u); if (p) pages.push(p); }
   return {url: new URL(home.url).origin + '/', host: host.replace(/^www\./, ''), via: d, by: ok, ...read(pages, home.url), at: TODAY};
 }
 const seedKey = s => s ? s.url || (s.urls || []).join(' ') : '';
@@ -281,6 +298,8 @@ else if (opt('--firm')) {
           for (const p of o.pcs || []) if (!(r.pcs || []).includes(p)) ev(n, 'office-gone', p);
           for (const a of r.areas || []) if (!(o.areas || []).includes(a)) ev(n, 'area-added', undefined, a);
           for (const a of r.acc || []) if (!(o.acc || []).includes(a)) ev(n, 'acc-added', undefined, a);
+          if (r.nz && r.nz !== o.nz) ev(n, 'netzero-set', o.nz, r.nz);
+          if (r.crp && !o.crp) ev(n, 'crp-added', undefined, r.crp);
           for (const [k, u] of Object.entries(r.soc || {})) if (!(o.soc || {})[k]) ev(n, 'social-added', k, u);
         }
         // the logo's tone (tools/logo-tone.mjs) carries over while the logo address stays the same

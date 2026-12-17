@@ -38,7 +38,20 @@ const TAG = {
   GrossProfitLoss:'gross', OperatingProfitLoss:'op', ProfitLossOnOrdinaryActivitiesBeforeTax:'pbt',
   StaffCostsEmployeeBenefitsExpense:'staff', StaffCosts:'staff', DirectorRemuneration:'dirpay', DirectorsEmoluments:'dirpay',
   CreditorsDueWithinOneYear:'cr1', CreditorsDueAfterOneYear:'cr2', ProfitLossAccountReserve:'ret', RetainedEarningsAccumulatedLosses:'ret',
+  // the rest of the profit and loss account, line by line (costs are tagged as positive figures)
+  CostSales:'cos', CostOfSales:'cos', DistributionCosts:'dist', DistributionCostsSellingExpenses:'dist', AdministrativeExpenses:'admin',
+  OtherOperatingIncomeFormat1:'ooi', OtherOperatingIncome:'ooi', OtherOperatingIncomeFormat2:'ooi',
+  OtherInterestReceivableSimilarIncomeFinanceIncome:'intr', InterestReceivableSimilarIncome:'intr', FinanceIncome:'intr',
+  InterestPayableSimilarChargesFinanceCosts:'intp', InterestPayableSimilarCharges:'intp', FinanceCosts:'intp',
+  TaxTaxCreditOnProfitOrLossOnOrdinaryActivities:'tax', IncomeTaxExpenseCredit:'tax', TaxOnProfitOrLossOnOrdinaryActivities:'tax',
+  // the rest of the balance sheet
+  IntangibleAssets:'intang', IntangibleAssetsIncludingGoodwill:'intang', InvestmentsFixedAssets:'inv', FixedAssetInvestments:'inv',
+  TotalInventories:'stock', Stocks:'stock', Inventories:'stock',
+  ProvisionsForLiabilitiesBalanceSheetSubtotal:'prov', ProvisionsForLiabilitiesCharges:'prov', ProvisionsForLiabilities:'prov',
+  AccrualsDeferredIncome:'accr', CalledUpShareCapital:'shc', ShareCapital:'shc', CalledUpShareCapitalNotPaidNotExpressedAsCurrentAsset:'unpaid',
 };
+// accounts that hold one of these were read with the fuller list above (older reads miss the newer lines)
+export const ACC_VER = 2;
 // figures FRS 102 accounts tag as one line of a breakdown: name|dimension|member (one dimension only, so never a group's)
 const DTAG = {
   'Creditors|MaturitiesOrExpirationPeriodsDimension|WithinOneYear':'cr1', 'Creditors|MaturitiesOrExpirationPeriodsDimension|AfterOneYear':'cr2',
@@ -72,9 +85,45 @@ export function parseIx(html) {
     const row = (out[end] ||= {});
     if (row[key] === undefined) row[key] = Math.round(v);
   }
-  for (const r of Object.values(out)) { if (r.net === undefined && r.eq !== undefined) r.net = r.eq; delete r.eq; if (r.fa === undefined && r.ppe !== undefined) r.fa = r.ppe; delete r.ppe; }
+  for (const r of Object.values(out)) { if (r.net === undefined && r.eq !== undefined) r.net = r.eq; delete r.eq; if (r.ppe !== undefined) r.tang = r.ppe; if (r.fa === undefined && r.ppe !== undefined) r.fa = r.ppe; delete r.ppe; delete r.unpaid; }
   for (const [d, r] of Object.entries(out)) if (!Object.keys(r).length) delete out[d];
+  // energy and carbon (SECR): large firms set it out in the directors' report, almost never tagged, so it's read from
+  // the text, and only the two headline figures: total gross emissions (tonnes CO2e) and total energy used (kWh)
+  const secr = secrOf(html), last = Object.keys(out).sort().pop();
+  if (last && secr) Object.assign(out[last], secr);
   return out;
+}
+const NUM = '(\\d{1,3}(?:,\\d{3})+(?:\\.\\d+)?|\\d+(?:\\.\\d+)?)';
+const num = s => parseFloat(s.replace(/,/g, ''));
+export function secrOf(html) {
+  const plain = html.replace(/<script[\s\S]*?<\/script>|<style[\s\S]*?<\/style>/gi, ' ').replace(/<[^>]+>/g, ' ').replace(/&nbsp;|&#160;/g, ' ').replace(/&amp;/g, '&').replace(/\s+/g, ' ');
+  let at = plain.search(/streamlined energy|energy and carbon|greenhouse gas emissions|SECR\b|tCO2e|energy consumption/i);
+  if (at < 0) return null; at = Math.max(0, at - 300);
+  // digits inside labels (CO2e, Scope 1, £1m) would be read as figures: spell them out first
+  const t = plain.slice(at, at + 6000).replace(/CO\s?(?:2|₂)\s?e?/gi, 'COTWOE').replace(/scope\s*1/gi, 'scope one').replace(/scope\s*2/gi, 'scope two').replace(/scope\s*3/gi, 'scope three')
+    .replace(/£\s?1\s?(m|million|k|000)/gi, '£ one $1');
+  // the first figure after the label, skipping intensity ratios (per employee, per £m), dates and years
+  const first = (res, min, max) => {
+    for (const re of res) for (const m of t.matchAll(re)) {
+      const gap = m[1], v = num(m[2]), after = t.slice(m.index + m[0].length, m.index + m[0].length + 1);
+      if (/\/\s*$|\bper\b|\bturnover\b|\brevenue\b|\bemployees?\b|\bFTE\b|\bintensity\b|£|\bratio\b/i.test(gap) || after === '/' || /^(19|20)\d\d$/.test(m[2])) continue;
+      if (v >= min && v <= max) return v;
+      break;
+    }
+    return null;
+  };
+  const ghg = first([
+    new RegExp('total (?:gross )?(?:reported )?(?:greenhouse (?:gas )?)?(?:emissions|tCOTWOE)([^0-9]{0,60}?)' + NUM, 'gi'),
+  ], 0.1, 5e6);
+  const kwh = first([
+    new RegExp('total energy consumption([^0-9]{0,70}?)' + NUM, 'gi'),
+    new RegExp('aggregate (?:of )?energy consumption([^0-9]{0,70}?)' + NUM, 'gi'),
+    new RegExp('energy consumption used to calculate emissions([^0-9]{0,40}?)' + NUM, 'gi'),
+  ], 1e4, 1e11);
+  // both read: they must agree (a tonne of CO2e is roughly 2,000 to 10,000 kWh of fuel or power; some firms leave transport out of the kWh, so allow wide)
+  if (ghg != null && kwh != null && (ghg / kwh < 2e-5 || ghg / kwh > 1e-2)) return null;
+  const r = {}; if (ghg != null) r.ghg = Math.round(ghg * 10) / 10; if (kwh != null) r.kwh = Math.round(kwh);
+  return Object.keys(r).length ? r : null;
 }
 
 // ---------- zips ----------

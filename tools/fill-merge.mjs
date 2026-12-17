@@ -28,6 +28,7 @@ for (const d of fs.readdirSync(dir).filter(d => d.startsWith('fill-'))) {
     writeMap(path.join(data, 'accounts.json'), Object.fromEntries(Object.entries(main).map(([n, by]) => [n, Object.fromEntries(Object.entries(by).sort())])));
     const seen = {...readJson(path.join(data, 'accounts-api.json'), {}), ...readJson(path.join(src, 'accounts-api.json'), {})};
     writeMap(path.join(data, 'accounts-api.json'), seen);
+    if (fs.existsSync(path.join(src, 'accounts-reread.json'))) writeMap(path.join(data, 'accounts-reread.json'), {...readJson(path.join(data, 'accounts-reread.json'), {}), ...readJson(path.join(src, 'accounts-reread.json'), {})});
     got.push(`accounts (+${years} years)`);
   }
   console.error(`${site}: ${got.join(', ') || 'nothing'}`);

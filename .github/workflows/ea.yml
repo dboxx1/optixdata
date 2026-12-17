@@ -1,0 +1,56 @@
+name: Environment Agency enforcement
+
+# Formal cautions, prosecutions and enforcement notices from the Environment Agency's public register (England),
+# matched to firms by registered name with date and address checks (tools/ea-pull.mjs).
+on:
+  schedule:
+    - cron: '23 6 7 * *'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: data
+  cancel-in-progress: false
+
+jobs:
+  ea:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+        with: {ref: main}
+      - uses: actions/setup-node@v4
+        with: {node-version: 22}
+      - name: Download the register, page by page
+        run: |
+          UA='OptixDataBot/1.0 (+https://optixapi.com)'
+          B='https://environment.data.gov.uk/public-register/enforcement-action/registration.csv'
+          get() { curl -fsSL --retry 5 --retry-delay 20 -A "$UA" "$B?_limit=$1&_offset=$2"; }
+          for LIMIT in 5000 1000 500; do
+            rm -f ea.csv; off=0; prev=''
+            while [ $off -lt 200000 ]; do
+              get $LIMIT $off > page.csv || { echo "page at $off failed"; break; }
+              rows=$(( $(wc -l < page.csv) - 1 ))
+              first=$(sed -n 2p page.csv); [ -n "$prev" ] && [ "$first" = "$prev" ] && { echo "the register ignored the offset"; break; }; prev=$first
+              [ $off -eq 0 ] && head -1 page.csv > ea.csv
+              [ $rows -gt 0 ] && tail -n +2 page.csv >> ea.csv
+              echo "offset $off: $rows rows"
+              [ $rows -lt $LIMIT ] && break
+              off=$(( off + LIMIT )); sleep 2
+            done
+            [ -f ea.csv ] && [ $(wc -l < ea.csv) -gt 1000 ] && break
+            echo "too few rows with pages of $LIMIT, trying smaller pages"
+          done
+          wc -l ea.csv
+      - name: Match to firms
+        run: node tools/ea-pull.mjs --csv ea.csv
+      - name: Commit
+        run: |
+          git config user.name "OptixData bot"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add sites/*/data/ea.json
+          if git diff --cached --quiet; then echo "No changes"; exit 0; fi
+          git commit -m "Data: Environment Agency enforcement $(date -u +%F)"
+          for i in 1 2 3 4 5; do git pull --rebase origin main && git push && exit 0; sleep 15; done; exit 1
