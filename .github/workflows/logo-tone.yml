@@ -1,0 +1,46 @@
+name: Logo tones
+
+# Reads each firm's logo that hasn't been read yet and records whether it is dark ink, white ink or drawn on its own
+# background (tools/logo-tone.mjs), so the pages show it right in light and dark mode. The weekly website crawl does
+# this too; run this by hand after adding a site, or to catch up one site without crawling.
+on:
+  workflow_dispatch:
+    inputs:
+      sites:
+        description: Only these sites, comma-separated (blank for all)
+        default: ''
+
+permissions:
+  contents: write
+
+concurrency:
+  group: data
+  cancel-in-progress: false
+
+jobs:
+  tones:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+        with: {ref: main}
+      - uses: actions/setup-node@v4
+        with: {node-version: 22}
+      - name: Read new logos (light or dark ink, own background)
+        env:
+          PICK: ${{ inputs.sites }}
+        run: |
+          npm i --no-save --no-audit --no-fund sharp
+          for d in sites/*/; do
+            s=$(basename "$d"); f="sites/$s/data/web.json"; [ -f "$f" ] || continue
+            [ -n "$PICK" ] && ! echo ",$PICK," | grep -q ",$s," && continue
+            WEB_FILE="$f" node tools/logo-tone.mjs || echo "logos failed for $s"
+          done
+      - name: Commit
+        run: |
+          git config user.name "OptixData bot"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add sites/*/data
+          if git diff --cached --quiet; then echo "No changes"; exit 0; fi
+          git commit -m "Data: logo tones $(date -u +%F)"
+          for i in 1 2 3 4 5; do git pull --rebase origin main && git push && exit 0; sleep 15; done; exit 1

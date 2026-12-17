@@ -102,21 +102,36 @@
 // ---------- framed-grid effects: headline decode and the register character field ----------
 (() => {
   const still = matchMedia('(prefers-reduced-motion: reduce)').matches, CH = 'ABCDEFGHJKLMNPRSTUVWXYZ0123456789#/%*<>';
-  // decode: each letter cycles through random characters, then settles, left to right
+  // decode: each letter cycles through random characters, then settles, left to right. Each word is held at its
+  // final width while it scrambles (random letters are often wider), so the headline never re-wraps onto an extra line.
+  const LOW = 'abcdeghknopqrsuvxyz', UP = 'ABCDEFGHJKLNPRSTUVXYZ0123456789#/%*<>'; // no m or w: too wide
+  const rnd = c => { const set = c !== c.toUpperCase() ? LOW : UP; return set[Math.random() * set.length | 0]; };
   const decode = el => {
     const parts = [...el.querySelectorAll('span')].length ? [...el.querySelectorAll('span')] : [el];
     parts.forEach(p => {
       const txt = p.dataset.t || (p.dataset.t = p.textContent), n = txt.length, t0 = performance.now(), dur = 300 + n * 18;
+      p.textContent = '';
+      const segs = txt.split(/(\s+)/).filter(Boolean).map(w => {
+        if (/^\s+$/.test(w)) { p.append(w); return {w}; }
+        const b = document.createElement('span');
+        b.style.cssText = 'display:inline-block;white-space:pre;overflow-x:clip';
+        b.setAttribute('aria-hidden', 'true');
+        b.textContent = w; p.append(b);
+        return {w, b};
+      });
+      segs.forEach(s => { if (s.b) s.b.style.width = s.b.getBoundingClientRect().width + 'px'; });
       const step = now => {
         const k = Math.min(1, (now - t0) / dur), done = Math.floor(k * n);
-        p.textContent = txt.slice(0, done) + [...txt.slice(done)].map(c => c === ' ' ? ' ' : CH[Math.random() * CH.length | 0]).join('');
+        let i = 0;
+        segs.forEach(s => { if (s.b) s.b.textContent = [...s.w].map((c, j) => i + j < done ? c : rnd(c)).join(''); i += s.w.length; });
         if (k < 1) requestAnimationFrame(step); else p.textContent = txt;
       };
       requestAnimationFrame(step);
     });
   };
   if (!still) {
-    const io = new IntersectionObserver(es => es.forEach(e => { if (e.isIntersecting) { io.unobserve(e.target); decode(e.target); } }), {threshold: .4});
+    const go = el => (document.fonts ? document.fonts.ready : Promise.resolve()).then(() => decode(el));
+    const io = new IntersectionObserver(es => es.forEach(e => { if (e.isIntersecting) { io.unobserve(e.target); go(e.target); } }), {threshold: .4});
     document.querySelectorAll('.dec, .dhd h1, .fxh h1').forEach(el => { if (!el.classList.contains('dec') && el.children.length) return; if (!el.getAttribute('aria-label')) el.setAttribute('aria-label', el.textContent.trim()); io.observe(el); });
   }
   // character field: real company numbers and postcodes, densest at the bottom, a few cells changing at a time

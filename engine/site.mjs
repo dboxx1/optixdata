@@ -285,7 +285,10 @@ const acc = (icon, head, inner) => `<details class="sacc"><summary>${ico(icon)}<
 const ico = k => `<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">${ICO[k]}</svg>`;
 const MODEBTN = `<button class="mode" id="mode" title="Light or dark mode" type="button" aria-label="Switch to dark mode"><svg class="moon" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M20.6 14.3a.9.9 0 0 0-1.2-1A7.5 7.5 0 0 1 10.7 4.6a.9.9 0 0 0-1-1.2A9 9 0 1 0 20.6 14.3z"/></svg><svg class="sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="4.5" fill="currentColor" stroke="none"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg></button>`;
 const ICON_ATTR = `alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer" onload="if(this.naturalWidth<24){this.remove()}else{this.parentNode.classList.add('hf')}" onerror="this.remove()"`;
-const iconOf = f => f.web && (f.web.icon || f.web.logo) || '';
+// a logo's tone, once tools/logo-tone.mjs has read this logo (d dark ink, l white ink, w/k/o its own light/dark/coloured box)
+const logoTone = w => w && w.logo && w.ltu === w.logo && w.lt !== 'x' ? w.lt || '' : '';
+// the small square icon: the site's own icon, else its logo, but only a logo known to show on the tile's white background
+const iconOf = f => f.web && (f.web.icon || (/^[dwko]$/.test(logoTone(f.web)) ? f.web.logo : '')) || '';
 const monoSpan = (f, cls = 'mono') => `<span class="${cls}${mono(f).length > 3 ? ' m4' : ''}">${esc(mono(f))}${iconOf(f) ? `<img src="${esc(iconOf(f))}" ${ICON_ATTR}>` : ''}</span>`;
 
 // ---------- layout ----------
@@ -569,7 +572,7 @@ function home() {
   const depth = 0, L = linker(depth);
   // the hero's character field is drawn from real register data: company numbers and registered-office postcodes
   const glyphs = RANKED.slice(0, 240).map(f => f.n + (f.pc ? ' ' + f.pc : '')).join(' ').replace(/[^A-Z0-9 ]/gi, '').toUpperCase();
-  const logoFirms = RANKED.filter(f => f.web && f.web.logo && /^https:/.test(f.web.logo) && f.web.lt !== 'x' && firmHref(f, L)).slice(0, 6);
+  const logoFirms = RANKED.filter(f => f.web && /^https:/.test(f.web.logo || '') && logoTone(f.web) && firmHref(f, L)).slice(0, 6); // only logos whose tone is known, so each one can be shown right in light and dark mode
   const tryQ = [RANKED[0] && RANKED[0].nm.split(' ')[0], 'Manchester', RANKED[3] && RANKED[3].n, 'LS1', 'Cardiff'].filter(Boolean);
   const body = `<section class="hero2 hfull sc"><div class="h2bg" aria-hidden="true"><canvas class="gly" data-g="${esc(glyphs)}"></canvas><i class="prism p1"></i><i class="prism p2"></i></div><div class="wrap"><div class="h2c">
 <p class="eyb"><i class="ld"></i>// Register snapshot ${esc(SYNC)} //</p>
@@ -580,7 +583,7 @@ function home() {
 </div>
 <dl class="h2stats hst4 xfr">${homeStats().map(([v, t, u]) => `<div><dt>${t}</dt><dd><a href="${L(u)}">${v}</a></dd></div>`).join('')}</dl>
 </div></section>
-${logoFirms.length >= 4 ? `<section class="hlogos" aria-label="Some of the largest firms on the register"><div class="wrap"><p class="eyb">// Among ${gb(LIVE.length)} firms on the register //</p><div class="hlg xfr">${logoFirms.map(f => `<a href="${firmHref(f, L)}" title="${esc(f.nm)}"><img src="${esc(f.web.logo)}"${f.web.lt ? ` class="lt-${f.web.lt}"` : ''} alt="${esc(f.nm)}" loading="lazy" decoding="async" referrerpolicy="no-referrer" onerror="this.replaceWith(Object.assign(document.createElement('b'),{textContent:this.alt}))"></a>`).join('')}</div></div></section>` : ''}
+${logoFirms.length >= 4 ? `<section class="hlogos" aria-label="Some of the largest firms on the register"><div class="wrap"><p class="eyb">// Among ${gb(LIVE.length)} firms on the register //</p><div class="hlg xfr">${logoFirms.map(f => `<a href="${firmHref(f, L)}" title="${esc(f.nm)}"><img src="${esc(f.web.logo)}" class="lt-${logoTone(f.web)}" alt="${esc(f.nm)}" loading="lazy" decoding="async" referrerpolicy="no-referrer" onerror="this.replaceWith(Object.assign(document.createElement('b'),{textContent:this.alt}))"></a>`).join('')}</div></div></section>` : ''}
 ${homeCards(L)}`;
   const ld = [{'@context':'https://schema.org', '@type':'WebSite', description:'Directory of UK ⟪firms⟫ built from the Companies House register.', potentialAction:{'@type':'SearchAction', target:{'@type':'EntryPoint', urlTemplate:SITE + '/search/?q={search_term_string}'}, 'query-input':'required name=search_term_string'}}];
   return page({p:'', depth, site:true, title:`${NAME}: search every UK ⟪firm⟫ and the ⟪sector⟫ market`, desc:`${gb(LIVE.length)} UK ⟪firms⟫ from Companies House: who owns them, how long they’ve traded, whether filings are on time, and six checks for each.`, active:'home', body, ld, scripts:`<script src="${L('assets/home.js')}"></script>`});
