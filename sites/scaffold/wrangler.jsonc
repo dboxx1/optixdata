@@ -3,8 +3,7 @@
 //   production branch: main (live on scaffolddata.uk)
 //   build command:     node build.mjs --site scaffold
 //   deploy command:    npx wrangler deploy --config sites/scaffold/wrangler.jsonc
-//   Preview Builds on, preview command: npx wrangler preview --config sites/scaffold/wrangler.jsonc
-//     -> the main branch (code + nightly data) is the "main" Preview, with its own stable workers.dev URL
+//   Preview Builds off: main is production here, so a preview of it would only double the builds
 //   build watch paths: sites/scaffold/*, engine/*, sites/_shared.mjs, build.mjs, package*
 {
   "name": "scaffolddata",
