@@ -531,7 +531,7 @@ function cqcHtml(f) {
     ['Phone', c.tel ? `${telA(c.tel)} <span class="mute">\u00B7 from the CQC register</span>` : ''],
     ['Website', !f.web && c.web ? `<a href="${esc(c.web)}" rel="nofollow noopener">${esc(host(c.web))} \u2197</a> <span class="mute">\u00B7 from the CQC register</span>` : ''],
   ]) + (bands.length ? `<div class="chips"><span class="mute" style="font-size:13px;width:100%">Who its services are for</span>${bands.map(b => `<span class="chip">${esc(b)}</span>`).join('')}</div>` : '')
-    + tbl(c.l.slice(0, 12)) + (c.l.length > 12 ? `<details class="pex"><summary>The other ${gb(c.l.length - 12)} services</summary>${tbl(c.l.slice(12))}</details>` : '')
+    + tbl(c.l.slice(0, 300))
     + `<p class="note">From the Care Quality Commission\u2019s register of care services in England, read ${esc(shortD(CQCM.at))} and matched by company number. Each rating is CQC\u2019s latest overall rating for that service. Contains CQC information licensed under the Open Government Licence v3.0. <a href="${cqcUrl(prov)}" rel="nofollow noopener">See it on CQC \u2197</a></p></section>`;
 }
 // Ofsted card: children's homes, fostering agencies, supported accommodation and the like that the firm runs
@@ -551,7 +551,7 @@ function ofsHtml(f) {
     ['Places', S.places ? gb(S.places) : ''],
     ['Latest judgements', S.rates.length ? esc(S.rates.join(', ')) : '<span class="mute">None inspected yet</span>'],
     ['Local authorities', esc([...new Set(L.map(x => x[2]))].slice(0, 5).join(', '))],
-  ]) + tbl(L.slice(0, 12)) + (L.length > 12 ? `<details class="pex"><summary>The other ${gb(L.length - 12)} settings</summary>${tbl(L.slice(12))}</details>` : '')
+  ]) + tbl(L.slice(0, 300))
     + `<p class="note">From Ofsted\u2019s data on children\u2019s social care providers in England (${esc(OFSM.at.slice(0, 4))}), matched by the provider\u2019s owning organisation. The judgement shown is the overall experiences and progress of children and young people at the latest full inspection. Ofsted withholds the names and addresses of children\u2019s homes to keep children safe. Contains public sector information licensed under the Open Government Licence v3.0.</p></section>`;
 }
 // HSE card: improvement and prohibition notices on HSE's public register (kept there for five years)
@@ -563,7 +563,7 @@ function hseHtml(f) {
   return `<section class="card" id="hse"><header><h2 style="font-size:16px">${esc(f.nm)} on HSE\u2019s register of notices</h2><span class="mute" style="font-size:13px">${plural(L.length, 'notice')} in five years</span></header>` + kv([
     ['Notices', `${gb(L.length)}${pro ? ` <span class="mute">\u00B7 ${gb(pro)} prohibition, ${gb(L.length - pro)} improvement</span>` : ''}`],
     ['Latest', esc(longD(L[0][2]))],
-  ]) + `<div class="tblw"><table class="tbl lawt cont"><thead><tr><th scope="col">Issued</th><th scope="col">Notice</th><th scope="col">Local authority</th><th scope="col">Notice number</th></tr></thead><tbody>${L.slice(0, 15).map(row).join('')}</tbody></table></div>`
+  ]) + `<div class="tblw"><table class="tbl lawt cont"><thead><tr><th scope="col">Issued</th><th scope="col">Notice</th><th scope="col">Local authority</th><th scope="col">Notice number</th></tr></thead><tbody>${L.slice(0, 300).map(row).join('')}</tbody></table></div>`
     + `<p class="note">From the Health and Safety Executive\u2019s public register of enforcement notices in Great Britain, read ${esc(shortD(HSEM.at))}. An improvement notice requires a firm to put something right by a deadline; a prohibition notice stops an activity until a risk is dealt with. A notice is not a prosecution or a conviction, and the firm may have appealed it. Matched by the firm\u2019s exact registered name and date; HSE\u2019s register names the recipient but gives no company number. Contains public sector information licensed under the Open Government Licence v3.0.</p></section>`;
 }
 // Environment Agency card: cautions, prosecutions and enforcement notices on the Agency's public register (England)
@@ -574,7 +574,7 @@ function eaHtml(f) {
   return `<section class="card" id="ea"><header><h2 style="font-size:16px">${esc(f.nm)} on the Environment Agency\u2019s enforcement register</h2><span class="mute" style="font-size:13px">${plural(L.length, 'action')}</span></header>` + kv([
     ['Actions', gb(L.length)],
     ['Latest', `${esc(longD(L[0][1]))} <span class="mute">\u00B7 ${esc(L[0][2].toLowerCase())}</span>`],
-  ]) + `<div class="tblw"><table class="tbl lawt cont"><thead><tr><th scope="col">Date</th><th scope="col">Action</th><th scope="col">Under</th><th scope="col">Area</th></tr></thead><tbody>${L.slice(0, 15).map(row).join('')}</tbody></table></div>`
+  ]) + `<div class="tblw"><table class="tbl lawt cont"><thead><tr><th scope="col">Date</th><th scope="col">Action</th><th scope="col">Under</th><th scope="col">Area</th></tr></thead><tbody>${L.slice(0, 300).map(row).join('')}</tbody></table></div>`
     + `<p class="note">From the Environment Agency\u2019s <a href="${EA_REG}" rel="nofollow noopener">public register of enforcement actions</a> in England, read ${esc(shortD(EAM.at))}: formal cautions, prosecutions and enforcement notices it has taken against companies since 2000. The register names the company and an address but gives no company number, so an action is matched only when the name is exactly the firm\u2019s registered name, the firm already existed on the date, and the address shares its postcode or town. Contains Environment Agency information \u00A9 Environment Agency and/or database right.</p></section>`;
 }
 // Energy and carbon: the headline figures large firms report in their directors' report (Streamlined Energy and
@@ -653,7 +653,7 @@ function conHtml(f) {
     ['Buyers', `${gb(S.buyers.length)} <span class="mute">\u00B7 ${esc(S.buyers.slice(0, 3).join(', '))}${S.buyers.length > 3 ? ' and others' : ''}</span>`],
     ['Latest award', S.last ? esc(longD(S.last)) : ''],
     ['First award', S.first !== '9999' && S.first !== S.last ? esc(longD(S.first)) : ''],
-  ]) + tbl(c.slice(0, 10)) + (c.length > 10 ? `<details class="pex"><summary>The other ${gb(c.length - 10)} contracts</summary>${tbl(c.slice(10))}</details>` : '')
+  ]) + tbl(c.slice(0, 300))
     + `<p class="note">From award notices published on Contracts Finder and Find a Tender, matched to ${esc(f.nm)} by its company number or its exact registered name and postcode. Values are as the buyer published them. Contains public sector information licensed under the Open Government Licence v3.0.</p></section>`;
 }
 const statusPill = f => `<span class="pill"><span class="dot${STL[f.stKey][0]}"></span>${esc(stLabel(f))}</span>`;
@@ -940,7 +940,7 @@ const dynData = f => strip({
   ck:CHECKS.map(([k, , fact]) => [f.ck[k] ? 1 : 0, fact(f)]), sc:f.sc, ov:overview(f), emp:f.emp, empD:f.empD,
   web:f.web ? strip({url:f.web.url, host:f.web.host, by:f.web.by, tel:f.web.tel, acc:f.web.acc, areas:f.web.areas, pcs:f.web.pcs, careers:f.web.careers, soc:f.web.soc, at:f.web.at}) : null,
   fin:f.fin.slice(-6), rg:f.region,
-  dirs:f.offAt ? f.dirs.map(o => [o.name, roleOf(o.role), o.from || '']) : null, ex:f.exDirs.slice(0, 10).map(o => [o.name, roleOf(o.role), o.from || '', o.to]), exN:f.exN, nDir:f.nDir, offAt:f.offAt,
+  dirs:f.offAt ? f.dirs.map(o => [o.name, roleOf(o.role), o.from || '']) : null, ex:f.exDirs.slice(0, 40).map(o => [o.name, roleOf(o.role), o.from || '', o.to]), exN:f.exN, nDir:f.nDir, offAt:f.offAt,
   ins:f.ins ? f.ins.map(([k, ds]) => [insKind(k), ds.filter(([, d]) => d).sort((a, z) => a[1].localeCompare(z[1])).map(([t, d]) => [insDate(t), d])]) : null,
   cqcH:f.cqc ? cqcHtml(f) : null,
   olicH:f.olic ? olicHtml(f) : null,
@@ -1013,7 +1013,7 @@ function chargesCard(f) {
   if (!tot) return '';
   const last = f.chg.find(c => c.d);
   const lead = `${f.nm} has registered ${plural(tot, 'charge')} at Companies House${tot > out ? `: ${gb(out)} outstanding and ${gb(sat)} satisfied` : out === 1 ? ', still outstanding' : ', all still outstanding'}.${last ? ` The most recent, created on ${longD(last.d)}, is ${CHK[last.k][1]}${last.h.some(Boolean) ? ` held by ${last.h.filter(Boolean).join(', ')}` : ''}.` : ''}`;
-  const tbl = det ? `<div class="tblw"><table class="tbl lawt"><thead><tr><th scope="col">Created</th><th scope="col">Kind</th><th scope="col">Held by</th><th scope="col">Status</th></tr></thead><tbody>${f.chg.slice(0, 12).map(c => `<tr><td>${c.d ? esc(shortD(c.d)) : '—'}</td><td>${esc(CHK[c.k][0])}</td><td>${esc(holderTxt(c.h))}</td><td>${esc(chStatus(c.st))}${c.s ? ` <span class="mute">${esc(shortD(c.s))}</span>` : ''}</td></tr>`).join('')}</tbody></table></div>${f.chg.length > 12 ? `<p class="mute">And ${gb(f.chg.length - 12)} older.</p>` : ''}` : '';
+  const tbl = det ? `<div class="tblw"><table class="tbl lawt"><thead><tr><th scope="col">Created</th><th scope="col">Kind</th><th scope="col">Held by</th><th scope="col">Status</th></tr></thead><tbody>${f.chg.slice(0, 300).map(c => `<tr><td>${c.d ? esc(shortD(c.d)) : '—'}</td><td>${esc(CHK[c.k][0])}</td><td>${esc(holderTxt(c.h))}</td><td>${esc(chStatus(c.st))}${c.s ? ` <span class="mute">${esc(shortD(c.s))}</span>` : ''}</td></tr>`).join('')}</tbody></table></div>${f.chg.length > 300 ? `<p class="mute">And ${gb(f.chg.length - 300)} older.</p>` : ''}` : '';
   return `<section class="card" id="charges"><header><h2 style="font-size:16px">${esc(f.nm)} secured borrowing</h2><span class="mute" style="font-size:13px">Register of charges</span></header><p>${esc(lead)}</p>${tbl}<p class="note">A charge is security a firm gives a lender, such as a bank for a loan or overdraft, or a landlord for a rent deposit. It’s a normal part of business finance and doesn’t by itself say anything about a firm’s health. Lenders who are private individuals aren’t named. <a href="${chUrl(f.n)}/charges" rel="nofollow noopener">Charges on Companies House ↗</a></p></section>`;
 }
 let BY_PC = null; // firms by registered-office postcode, for "same address"
@@ -1094,7 +1094,7 @@ function firmPage(f) {
     const who = isLLP(f) ? ['member', 'members'] : ['director', 'directors'];
     main += `<section class="card" id="directors"><header><h2 style="font-size:16px">Who runs ${esc(f.nm)}</h2><span class="mute" style="font-size:13px">${plural(f.nDir, ...who)}${f.exN ? ` \u00B7 ${gb(f.exN)} past` : ''}</span></header>`
       + (f.dirs.length ? `<ul class="ppl">${f.dirs.map(li).join('')}</ul>` : '<p>No current officers on the register.</p>')
-      + (f.exDirs.length ? `<details class="pex"><summary>Past officers (${gb(f.exN || f.exDirs.length)})</summary><ul class="ppl">${f.exDirs.slice(0, 25).map(li).join('')}</ul></details>` : '')
+      + (f.exDirs.length ? `<details class="pex"><summary>Past officers (${gb(f.exN || f.exDirs.length)})</summary><ul class="ppl">${f.exDirs.slice(0, 300).map(li).join('')}</ul></details>` : '')
       + `<p class="note">From the Companies House register of officers, read ${esc(shortD(f.offAt))}. Names, roles and dates only. <a href="${chUrl(f.n)}/officers" rel="nofollow noopener">See it on Companies House \u2197</a></p></section>`;
   }
   // insolvency cases
@@ -1121,7 +1121,7 @@ function firmPage(f) {
     for (const c of f.chg) { if (c.d) T.push([c.d, `Registered a charge: ${CHK[c.k][1]}${c.h.some(Boolean) ? ', held by ' + c.h.filter(Boolean).join(', ') : ''}`]); if (c.s) T.push([c.s, `A charge from ${monYr(c.d || c.s)} was satisfied`]); }
     for (const e of EV_BY[f.n] || []) if (EVT[e.t] && !['accounts', 'statement', 'listed'].includes(e.t) && !(f.chg.length && /^charge-/.test(e.t))) T.push([e.d, EVT[e.t](e)]);
     T.sort((a, z) => z[0].localeCompare(a[0]));
-    if (T.length > 1) main += `<section class="card" id="history"><header><h2 style="font-size:16px">${esc(f.nm)} timeline</h2><span class="mute" style="font-size:13px">${plural(T.length, 'event')}</span></header><ol class="tl">${T.slice(0, 20).map(([d, t]) => `<li><time datetime="${d}">${esc(shortD(d))}</time><span>${esc(t)}</span></li>`).join('')}</ol><p class="note">From the Companies House register, filed accounts and the firm\u2019s website, plus changes ${NAME} has seen since it started tracking in ${esc(monYr(ISO))}.</p></section>`; }
+    if (T.length > 1) main += `<section class="card" id="history"><header><h2 style="font-size:16px">${esc(f.nm)} timeline</h2><span class="mute" style="font-size:13px">${plural(T.length, 'event')}</span></header><ol class="tl">${T.slice(0, 120).map(([d, t]) => `<li><time datetime="${d}">${esc(shortD(d))}</time><span>${esc(t)}</span></li>`).join('')}</ol><p class="note">From the Companies House register, filed accounts and the firm\u2019s website, plus changes ${NAME} has seen since it started tracking in ${esc(monYr(ISO))}.</p></section>`; }
   // regulator
   main += `<section class="card" id="regulator"><header><h2 style="font-size:16px">Checking ${esc(f.nm)} before you ⟪hire⟫ it</h2></header><p>⟪chkLead⟫ ${W && W.acc && W.acc.length ? `${esc(f.nm)}\u2019s website names ${esc(andList(W.acc.map(a => ACCN[a] || a)))}; check with each scheme that the membership is current. ` : ''}${R('⟪chkAsk⟫', f.nation)}</p>${'⟪chkNote⟫' ? `<p class="note">⟪chkNote⟫</p>` : ''}</section>`;
   // quick answers
