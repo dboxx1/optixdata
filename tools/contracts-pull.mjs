@@ -72,14 +72,22 @@ const days = (a, b) => Math.round((Date.parse(b) - Date.parse(a)) / 864e5);
 // Contracts Finder returns at most 1,200 releases for one search (newest first), so a window that comes back that
 // full is read again in two halves, down to single days.
 const CAP = 1100;
+const skipped = [];
 async function readWindow(src, from, to) {
   let url = SRC[src].url(from, to), pages = 0, rels = 0;
   const got = [];
-  while (url) {
-    const j = await getJson(url); pages++;
-    got.push(...(j.releases || [])); rels += (j.releases || []).length;
-    url = j.links && j.links.next && (j.releases || []).length ? j.links.next : null;
-    await sleep(250);
+  try {
+    while (url) {
+      const j = await getJson(url); pages++;
+      got.push(...(j.releases || [])); rels += (j.releases || []).length;
+      url = j.links && j.links.next && (j.releases || []).length ? j.links.next : null;
+      await sleep(250);
+    }
+  } catch (e) {
+    // a page that keeps failing (the service sometimes errors on one odd notice): read the window in smaller
+    // pieces, and if a single day still fails, skip that day and say so rather than lose the whole run
+    if (days(from, to) > 1) { const mid = addDays(from, Math.floor(days(from, to) / 2)); return (await readWindow(src, from, mid)) + (await readWindow(src, mid, to)); }
+    log(`  ${src} ${from}: skipped (${e.message.slice(0, 80)}), ${rels} read before it failed`); skipped.push(`${src} ${from}`);
   }
   if (rels >= CAP && days(from, to) > 1) {
     const mid = addDays(from, Math.floor(days(from, to) / 2));
@@ -165,5 +173,5 @@ for (const s of all) {
   log(`${s.id}: ${Object.keys(out).length} firms with contracts (${Object.values(out).reduce((t, r) => t + r.length, 0)} awards)`);
 }
 fs.mkdirSync(path.dirname(STATE_FILE), {recursive: true});
-fs.writeFileSync(STATE_FILE, JSON.stringify({...state, at: new Date().toISOString().slice(0, 10)}, null, 1) + '\n');
+fs.writeFileSync(STATE_FILE, JSON.stringify({...state, at: new Date().toISOString().slice(0, 10), skipped: [...new Set([...(state.skipped || []), ...skipped])].slice(-200)}, null, 1) + '\n');
 log(stopped ? 'stopped for time: run again to carry on' : 'done');
