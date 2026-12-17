@@ -572,7 +572,7 @@ function home() {
   const depth = 0, L = linker(depth);
   // the hero's character field is drawn from real register data: company numbers and registered-office postcodes
   const glyphs = RANKED.slice(0, 240).map(f => f.n + (f.pc ? ' ' + f.pc : '')).join(' ').replace(/[^A-Z0-9 ]/gi, '').toUpperCase();
-  const logoFirms = RANKED.filter(f => f.web && /^https:/.test(f.web.logo || '') && logoTone(f.web) && firmHref(f, L)).slice(0, 6); // only logos whose tone is known, so each one can be shown right in light and dark mode
+  const logoFirms = RANKED.filter(f => f.web && /^https:/.test(f.web.logo || '') && /^[dlwk]$/.test(logoTone(f.web)) && firmHref(f, L)).slice(0, 6); // only logos whose tone is known, so each one can be shown right in light and dark mode
   const tryQ = [RANKED[0] && RANKED[0].nm.split(' ')[0], 'Manchester', RANKED[3] && RANKED[3].n, 'LS1', 'Cardiff'].filter(Boolean);
   const body = `<section class="hero2 hfull sc"><div class="h2bg" aria-hidden="true"><canvas class="gly" data-g="${esc(glyphs)}"></canvas><i class="prism p1"></i><i class="prism p2"></i></div><div class="wrap"><div class="h2c">
 <p class="eyb"><i class="ld"></i>// Register snapshot ${esc(SYNC)} //</p>
