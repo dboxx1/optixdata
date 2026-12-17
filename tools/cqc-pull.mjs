@@ -50,7 +50,7 @@ console.log('columns:', head.join(' | '));
 
 const col = re => head.findIndex(h => re.test(h));
 const C = {
-  loc: col(/^location id$/i), name: col(/^location name$/i), careHome: col(/^care home\??$/i),
+  loc: col(/^location id$/i), name: col(/^location name$/i), careHome: col(/^care home\??$/i), dormant: col(/^dormant/i),
   type: col(/^location type\/sector$/i), rating: col(/^location latest overall rating$/i), rated: col(/^publication date$/i),
   start: col(/^location hsca start date$/i), city: col(/^location city$/i), pc: col(/^location postal code$/i),
   tel: col(/^location telephone number$/i), web: col(/^location web address$/i), beds: col(/care homes? beds/i),
@@ -88,7 +88,7 @@ const town = s => s.replace(/\s+/g, ' ').trim().toLowerCase().replace(/\b[a-z]/g
 const byCh = {};
 let withCh = 0;
 for (const r of rows.slice(1)) {
-  if (!v(r, C.loc)) continue;
+  if (!v(r, C.loc) || /^y/i.test(v(r, C.dormant))) continue; // dormant: registered, but not providing care now
   const n = chNo(v(r, C.ch)); if (!n) continue;
   withCh++;
   const p = byCh[n] ||= {p: [], name: v(r, C.provName), tel: tel(v(r, C.provTel)), web: web(v(r, C.provWeb)), since: date(v(r, C.provStart)), l: []};

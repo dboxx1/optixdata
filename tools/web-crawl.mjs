@@ -4,6 +4,8 @@
 // Finding the site: likely domains are made from the firm's name (smithjones.co.uk, smithjoneshaulage.co.uk, ...).
 // A domain only counts when one of its pages shows the firm's Companies House number, which every UK company
 // must show on its website. No search engines, no social networks, no third-party directories.
+// A website a regulator's register gives for the firm (data/web-seeds.json, src 'cqc': the CQC register, matched by
+// company number) is tried first and counts without that check: the regulator already ties it to the company.
 //
 // What it reads, from the firm's own pages only: website address, logo and icon links, links to the firm's
 // social accounts, its main phone number, the accreditations it names (the site's own list),
@@ -202,7 +204,7 @@ function verified(pages, f, re) {
   }
   return null;
 }
-async function tryDomain(d, f) {
+async function tryDomain(d, f, trust) {
   const re = numberRe(f.n); if (!re) return null;
   const home = await page('https://' + d + '/') || await page('https://www.' + d + '/');
   if (!home) return null;
@@ -216,41 +218,49 @@ async function tryDomain(d, f) {
     if (!ok) ok = verified(pages, f, re);
     if (ok && pages.length >= 2) break;
   }
+  if (!ok && trust) ok = trust;
   if (!ok) return null;
   return {url: new URL(home.url).origin + '/', host: host.replace(/^www\./, ''), via: d, by: ok, ...read(pages, home.url), at: TODAY};
 }
-export async function crawl(f, known) {
+export async function crawl(f, known, seed) {
   const deadline = Date.now() + 75000;
   if (known && known.url) {
     const d = known.host || new URL(known.url).hostname.replace(/^www\./, '');
-    const r = await tryDomain(d, f); if (r) return r;
+    const r = await tryDomain(d, f, known.by === 'cqc' && seed && seed.src === 'cqc' && new URL(seed.url).hostname.replace(/^www\./, '') === d ? 'cqc' : null); if (r) return r;
+  }
+  if (seed && seed.url && !(known && known.url)) {
+    const r = await tryDomain(new URL(seed.url).hostname.replace(/^www\./, ''), f, seed.src === 'cqc' ? 'cqc' : null); if (r) return r;
   }
   const cands = candidates(f.name); let tried = 0;
   for (let i = 0; i < cands.length && tried < 6 && Date.now() < deadline; i += 4) {
     const live = (await Promise.all(cands.slice(i, i + 4).map(async d => (await resolves(d)) ? d : null))).filter(Boolean);
     for (const d of live) { if (tried >= 6 || Date.now() > deadline) break; tried++; const r = await tryDomain(d, f); if (r) return r; }
   }
-  return {miss: TODAY, tried};
+  return {miss: TODAY, tried, ...(seed && seed.url && !(known && known.url) ? {seed: seed.url} : {})};
 }
 
 // ---------- runs ----------
 export async function pool(items, n, fn) { let i = 0, done = 0; const t0 = Date.now(); await Promise.all(Array.from({length: n}, async () => { while (i < items.length) { const k = i++; await fn(items[k], k); if (++done % 200 === 0) log(done, 'of', items.length, Math.round((Date.now() - t0) / 1000) + 's'); } })); }
 const loadWeb = () => fs.existsSync(WEB) ? JSON.parse(fs.readFileSync(WEB, 'utf8')) : {};
+const SEEDS = path.join(OUT, 'web-seeds.json');
+const loadSeeds = () => fs.existsSync(SEEDS) ? JSON.parse(fs.readFileSync(SEEDS, 'utf8')) : {};
 export const writeMap = (file, map) => fs.writeFileSync(file, '{\n' + Object.keys(map).sort().map(k => JSON.stringify(k) + ':' + JSON.stringify(map[k])).join(',\n') + '\n}\n');
 
 const MAIN = process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.argv[1])).href;
 if (!MAIN) { /* imported by another tool */ }
 else if (opt('--firm')) {
   const f = JSON.parse(fs.readFileSync(path.join(OUT, 'firms.json'), 'utf8')).find(x => x.n === opt('--firm'));
-  console.log(candidates(f.name)); console.log(JSON.stringify(await crawl(f, loadWeb()[f.n]), null, 1));
+  console.log(candidates(f.name)); console.log(JSON.stringify(await crawl(f, loadWeb()[f.n], loadSeeds()[f.n]), null, 1));
 } else if (opt('--shard')) {
-  const shard = +opt('--shard'), of = +opt('--of'), dir = opt('--out') || 'part', web = loadWeb();
+  const shard = +opt('--shard'), of = +opt('--of'), dir = opt('--out') || 'part', web = loadWeb(), seeds = loadSeeds();
   const recheck = +(process.env.RECHECK_DAYS || 28);
-  const todo = firmsAll().filter((f, i) => i % of === shard).filter(f => { const w = web[f.n]; return !w || w.url || !w.miss || (Date.parse(TODAY) - Date.parse(w.miss)) / 864e5 >= recheck; });
+  // SEEDS_ONLY: just the firms with a register website not tried yet (a quick run after a register import)
+  const newSeed = f => { const w = web[f.n], s = seeds[f.n]; return s && s.url && !(w && w.url) && !(w && w.seed === s.url); };
+  const todo = firmsAll().filter((f, i) => i % of === shard).filter(f => { if (process.env.SEEDS_ONLY) return newSeed(f); const w = web[f.n]; return !w || w.url || !w.miss || newSeed(f) || (Date.parse(TODAY) - Date.parse(w.miss)) / 864e5 >= recheck; });
   if (+process.env.LIMIT) todo.splice(+process.env.LIMIT);
   log('shard', shard, 'of', of + ':', todo.length, 'firms');
   const res = {}; let found = 0;
-  await pool(todo, +(process.env.CONCURRENCY || 32), async f => { try { res[f.n] = await crawl(f, web[f.n]); if (res[f.n].url) found++; } catch (e) { res[f.n] = {miss: TODAY, err: String(e).slice(0, 80)}; } });
+  await pool(todo, +(process.env.CONCURRENCY || 32), async f => { try { res[f.n] = await crawl(f, web[f.n], seeds[f.n]); if (res[f.n].url) found++; } catch (e) { res[f.n] = {miss: TODAY, err: String(e).slice(0, 80)}; } });
   fs.mkdirSync(dir, {recursive: true}); fs.writeFileSync(path.join(dir, `web-${shard}.json`), JSON.stringify(res));
   log('shard', shard, 'done:', found, 'websites found for', todo.length, 'firms');
 } else if (opt('--merge')) {

@@ -17,6 +17,10 @@ on:
       limit:
         description: Test run - only this many firms per slice (0 for all)
         default: '0'
+      seeds_only:
+        description: Only firms with a register website (CQC) not tried yet
+        type: boolean
+        default: false
       commit:
         description: Save the results
         type: boolean
@@ -59,6 +63,7 @@ jobs:
         env:
           RECHECK_DAYS: ${{ inputs.recheck_days || '28' }}
           LIMIT: ${{ inputs.limit || '0' }}
+          SEEDS_ONLY: ${{ inputs.seeds_only && '1' || '' }}
           CONCURRENCY: '40'
       - uses: actions/upload-artifact@v4
         with:
