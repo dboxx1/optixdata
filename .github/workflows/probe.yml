@@ -1,0 +1,33 @@
+name: Probe sources
+
+# One-off look at new sources before building readers for them: which tags big firms' accounts use (energy and
+# carbon, profit and loss lines), and the shape of the Environment Agency's enforcement register. Prints only.
+on:
+  workflow_dispatch:
+    inputs:
+      max:
+        description: Large firms' accounts to read
+        default: '160'
+
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+        with: {ref: main}
+      - uses: actions/setup-node@v4
+        with: {node-version: 22}
+      - name: Environment Agency enforcement register
+        run: |
+          UA='OptixDataBot/1.0 (+https://optixapi.com)'
+          B=https://environment.data.gov.uk/public-register
+          curl -sSL -A "$UA" "$B/view/api-reference" | sed -e 's/<[^>]*>/ /g' | tr -s ' \n' | grep -i -A3 -B3 "enforcement" | head -80 || true
+          for u in "$B/enforcement-action/registration.json?_limit=2" "$B/api/search.json?registerId=enforcement-action&_limit=2" \
+                   "$B/enforcement-action/registration.csv?_limit=3" "$B/enforcement-action.json?_limit=2" "$B/api/enforcement-action.json?_limit=2"; do
+            echo "=== $u"; curl -sSL -A "$UA" -w '\nHTTP %{http_code}\n' "$u" | head -c 3000; echo
+          done
+      - name: Accounts tags
+        env:
+          CH_API_KEY_PROBE: ${{ secrets.CH_API_KEY_WASTE || secrets.CH_API_KEY }}
+        run: node tools/probe-accounts.mjs --max "${{ inputs.max || '160' }}"
