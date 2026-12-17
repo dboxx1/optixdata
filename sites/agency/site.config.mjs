@@ -5,7 +5,7 @@ const FWA = ['the Fair Work Agency', 'https://www.gov.uk/government/organisation
 const GANGMASTER = 'https://www.gov.uk/government/publications/how-to-check-if-a-labour-provider-has-a-gangmasters-licence/how-to-check-if-a-labour-provider-has-a-gangmasters-licence';
 
 export default {
-  id: 'agency', name: 'RecruiterData', slug: 'recruiterdata', url: 'https://recruiterdata.co.uk', email: 'hello@recruiterdata.co.uk',
+  id: 'agency', name: 'RecruiterData', slug: 'recruiterdata', url: 'https://recruiterdata.uk', email: 'hello@recruiterdata.uk',
   optix: 'AgencyOptix', optixUrl: 'https://agencyoptix.co.uk', color: '#a855f7',
   live: false, // preview: noindex everywhere. Set true (and add the custom domain in Cloudflare) to go live
 

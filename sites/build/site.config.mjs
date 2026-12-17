@@ -4,7 +4,7 @@
 import { allNations, accreditations, services } from '../_shared.mjs';
 
 export default {
-  id: 'build', name: 'BuilderData', slug: 'builderdata', url: 'https://builderdata.co.uk', email: 'hello@builderdata.co.uk',
+  id: 'build', name: 'BuilderData', slug: 'builderdata', url: 'https://builderdata.uk', email: 'hello@builderdata.uk',
   optix: 'BuildOptix', optixUrl: 'https://buildoptix.co.uk', color: '#ff0000',
   live: false, // preview: noindex everywhere. Set true (and add the custom domain in Cloudflare) to go live
 

@@ -2,7 +2,7 @@
 import { allNations, accreditations, services } from '../_shared.mjs';
 
 export default {
-  id: 'clean', name: 'CleaningData', slug: 'cleaningdata', url: 'https://cleaningdata.co.uk', email: 'hello@cleaningdata.co.uk',
+  id: 'clean', name: 'CleaningData', slug: 'cleaningdata', url: 'https://cleaningdata.uk', email: 'hello@cleaningdata.uk',
   optix: 'CleanOptix', optixUrl: 'https://cleanoptix.co.uk', color: '#06b6d4',
   live: false, // preview: noindex everywhere. Set true (and add the custom domain in Cloudflare) to go live
 

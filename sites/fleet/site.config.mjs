@@ -4,7 +4,7 @@ import { allNations, accreditations, services } from '../_shared.mjs';
 const TC = ['the Traffic Commissioners', 'https://www.gov.uk/find-vehicle-operators', 'the Traffic Commissioners, who grant goods vehicle operator licences'];
 
 export default {
-  id: 'fleet', name: 'HaulageData', slug: 'haulagedata', url: 'https://haulagedata.co.uk', email: 'hello@haulagedata.co.uk',
+  id: 'fleet', name: 'HaulageData', slug: 'haulagedata', url: 'https://haulagedata.uk', email: 'hello@haulagedata.uk',
   optix: 'FleetOptix', optixUrl: 'https://fleetoptix.co.uk', color: '#0437F2',
   live: false, // preview: noindex everywhere. Set true (and add the custom domain in Cloudflare) to go live
 

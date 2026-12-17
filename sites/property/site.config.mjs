@@ -2,7 +2,7 @@
 import { accreditations, services } from '../_shared.mjs';
 
 export default {
-  id: 'property', name: 'LettingsData', slug: 'lettingsdata', url: 'https://lettingsdata.co.uk', email: 'hello@lettingsdata.co.uk',
+  id: 'property', name: 'LettingsData', slug: 'lettingsdata', url: 'https://lettingsdata.uk', email: 'hello@lettingsdata.uk',
   optix: 'PropertyOptix', optixUrl: 'https://propertyoptix.co.uk', color: '#0d9488',
   live: false, // preview: noindex everywhere. Set true (and add the custom domain in Cloudflare) to go live
 
