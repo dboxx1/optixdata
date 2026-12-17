@@ -86,6 +86,10 @@ jobs:
             mkdir -p "merge/$s"; cp -r parts/web-$s-*/* "merge/$s/" 2>/dev/null || true
             node tools/web-crawl.mjs --site "$s" --merge "merge/$s" || echo "merge failed for $s"
           done
+      - name: Read new logos (light or dark ink, own background)
+        run: |
+          npm i --no-save --no-audit --no-fund sharp
+          for f in sites/*/data/web.json; do WEB_FILE="$f" node tools/logo-tone.mjs || echo "logos failed for $f"; done
       - name: Commit
         run: |
           git config user.name "OptixData bot"
