@@ -5,7 +5,7 @@ import { allNations, accreditations, services } from '../_shared.mjs';
 export default {
   id: 'fire', name: 'FireData', slug: 'firedata', url: 'https://firedata.uk', email: 'hello@firedata.uk',
   optix: 'FireOptix', optixUrl: 'https://fireoptix.co.uk', color: '#ea580c',
-  live: false, // preview: noindex everywhere. Set true (and add the custom domain in Cloudflare) to go live
+  live: true, // live since 17 Dec 2026: indexable on its own domain (thin firm and town pages stay noindex)
 
   match: {
     sic: [],

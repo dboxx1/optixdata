@@ -4,7 +4,7 @@ import { allNations, accreditations, services } from '../_shared.mjs';
 export default {
   id: 'facility', name: 'FacilitiesData', slug: 'facilitiesdata', url: 'https://facilitiesdata.uk', email: 'hello@facilitiesdata.uk',
   optix: 'FacilityOptix', optixUrl: 'https://facilityoptix.co.uk', color: '#b45309',
-  live: false, // preview: noindex everywhere. Set true (and add the custom domain in Cloudflare) to go live
+  live: true, // live since 17 Dec 2026: indexable on its own domain (thin firm and town pages stay noindex)
 
   match: {
     sic: ['81100'],
