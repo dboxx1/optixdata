@@ -14,8 +14,9 @@ Ten UK industry directories, one for each Optix brand that doesn't have one yet.
 | FireData | `sites/fire` | FireOptix | No SIC code of its own: names with *fire protection*, *fire safety*, *fire alarms* and similar | BAFE, FIRAS, LPCB, NSI, SSAIB |
 | LettingsData | `sites/property` | PropertyOptix | SIC 68310; names with *lettings* or *estate agents* (not residents' management companies) | Redress schemes, Rent Smart Wales, Scottish Letting Agent Register |
 | SecurityData | `sites/secure` | SecureOptix | SIC 80100; names with *security services*, *guarding* or *door supervisors* (not cyber security) | SIA approved contractors and licence holders |
+| ScaffoldData | `sites/scaffold` | ScaffoldOptix | SIC 43991; names with *scaffold*, *scaffolding* or *scaffolders* (moved here from dboxx1/scaffolddata, Dec 2026; has the cost calculator) | NASC, CISRS cards |
 
-The names and `.co.uk` domains are working names. **I haven't checked whether the domains are free.** Change any of them in the site's `site.config.mjs` (`name`, `slug`, `url`, `email`).
+Each site runs on its own `.uk` domain (registered at Cloudflare, Dec 2026). Change a name or domain in the site's `site.config.mjs` (`name`, `slug`, `url`, `email`).
 
 ## How it works
 

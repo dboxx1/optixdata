@@ -1,0 +1,23 @@
+{
+  "companies": "BasicCompanyDataAsOneFile-2026-12-17.zip",
+  "companiesPulled": "2026-12-17T10:10:34.761Z",
+  "firms": 8873,
+  "psc": "persons-with-significant-control-snapshot-2026-12-17.zip",
+  "pscPulled": "2026-12-17T10:13:26.133Z",
+  "firmsWithOwners": 8793,
+  "accountsFiles": [
+    "Accounts_Bulk_Data-2026-12-04.zip",
+    "Accounts_Bulk_Data-2026-12-05.zip",
+    "Accounts_Bulk_Data-2026-12-08.zip",
+    "Accounts_Bulk_Data-2026-12-09.zip",
+    "Accounts_Bulk_Data-2026-12-10.zip",
+    "Accounts_Bulk_Data-2026-12-11.zip",
+    "Accounts_Bulk_Data-2026-12-12.zip",
+    "Accounts_Bulk_Data-2026-12-15.zip",
+    "Accounts_Bulk_Data-2026-12-16.zip",
+    "Accounts_Bulk_Data-2026-12-17.zip"
+  ],
+  "firmsWithAccounts": 277,
+  "webCrawled": "2026-12-16T16:51:35.817Z",
+  "firmsWithWebsite": 765
+}

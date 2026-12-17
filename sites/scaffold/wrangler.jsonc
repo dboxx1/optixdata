@@ -1,0 +1,20 @@
+// Cloudflare Worker that serves this site's built static pages (sites/scaffold/dist/), on the Optix account.
+// Workers Builds, connected to dboxx1/optixdata (root directory /):
+//   production branch: main (live on scaffolddata.uk)
+//   build command:     node build.mjs --site scaffold
+//   deploy command:    npx wrangler deploy --config sites/scaffold/wrangler.jsonc
+//   Preview Builds on, preview command: npx wrangler preview --config sites/scaffold/wrangler.jsonc
+//     -> the main branch (code + nightly data) is the "main" Preview, with its own stable workers.dev URL
+//   build watch paths: sites/scaffold/*, engine/*, sites/_shared.mjs, build.mjs, package*
+{
+  "name": "scaffolddata",
+  "compatibility_date": "2026-12-01",
+  "workers_dev": true,
+  "preview_urls": true,
+  "previews": {},
+  "assets": {
+    "directory": "./dist",
+    "html_handling": "auto-trailing-slash",
+    "not_found_handling": "404-page"
+  }
+}
