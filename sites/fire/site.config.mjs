@@ -1,9 +1,9 @@
-// FireSafetyData: UK fire safety companies (alarms, extinguishers, sprinklers, fire doors, passive protection and
+// FireData: UK fire safety companies (alarms, extinguishers, sprinklers, fire doors, passive protection and
 // risk assessment), sister site of FireOptix. Fire safety has no business code of its own, so firms are found by name.
 import { allNations, accreditations, services } from '../_shared.mjs';
 
 export default {
-  id: 'fire', name: 'FireSafetyData', slug: 'firesafetydata', url: 'https://firesafetydata.co.uk', email: 'hello@firesafetydata.co.uk',
+  id: 'fire', name: 'FireData', slug: 'firedata', url: 'https://firedata.uk', email: 'hello@firedata.uk',
   optix: 'FireOptix', optixUrl: 'https://fireoptix.co.uk', color: '#ea580c',
   live: false, // preview: noindex everywhere. Set true (and add the custom domain in Cloudflare) to go live
 
@@ -38,13 +38,13 @@ export default {
   check: {
     lead: 'Fire safety companies don’t need a licence, and Companies House doesn’t say whether a firm is competent. Whoever is responsible for a building has to make sure fire safety work is done by someone competent.',
     ask: 'Ask whether it’s third-party certificated for the work, through <a href="{regUrl}" rel="noopener">BAFE ↗</a>, FIRAS, LPCB, NSI or SSAIB, and ask for proof of insurance and certificates for the work it hands over.',
-    note: 'FireSafetyData will add BAFE and FIRAS certification as a check when it adds the schemes’ own registers.',
+    note: 'FireData will add BAFE and FIRAS certification as a check when it adds the schemes’ own registers.',
     home: 'Fire safety companies don’t need a licence, and Companies House doesn’t say whether a firm is competent. Before you hire one, ask whether it’s third-party certificated for the work, through BAFE, FIRAS, LPCB, NSI or SSAIB.',
     tips: ['Ask whether it’s third-party certificated for the work, such as <a href="{regUrl}" rel="noopener">BAFE</a> or FIRAS.', 'Ask for proof of public liability and professional indemnity insurance.', 'Get certificates and records for everything installed, serviced or assessed.', 'For a fire risk assessment, ask about the assessor’s qualifications and professional registration.'],
     qa: 'Ask whether it’s third-party certificated for the work through a scheme such as BAFE, FIRAS, LPCB, NSI or SSAIB, and for proof of insurance. The company record here shows who owns the firm and whether its filings are on time.',
   },
   about: {
-    limits: 'Fire safety companies don’t need a licence, and Companies House doesn’t say whether a firm is competent or certificated. FireSafetyData never describes a firm as certificated or approved: check with BAFE, FIRAS, LPCB, NSI or SSAIB.',
+    limits: 'Fire safety companies don’t need a licence, and Companies House doesn’t say whether a firm is competent or certificated. FireData never describes a firm as certificated or approved: check with BAFE, FIRAS, LPCB, NSI or SSAIB.',
     gapFix: 'Adding the certification schemes’ registers will find firms whose names don’t say fire.',
   },
   soon: 'BAFE and FIRAS registers',

@@ -1,10 +1,10 @@
-// CareData: UK residential care providers (children's homes and other residential care), sister site of CareOptix.
+// SocialCareData: UK residential care providers (children's homes and other residential care), sister site of CareOptix.
 import { accreditations, services } from '../_shared.mjs';
 
 const OFSTED = ['Ofsted', 'https://reports.ofsted.gov.uk/', 'Ofsted, which registers and inspects children’s homes in England'];
 
 export default {
-  id: 'care', name: 'CareData', slug: 'caredata', url: 'https://caredata.co.uk', email: 'hello@caredata.co.uk',
+  id: 'care', name: 'SocialCareData', slug: 'socialcaredata', url: 'https://socialcaredata.uk', email: 'hello@socialcaredata.uk',
   optix: 'CareOptix', optixUrl: 'https://careoptix.co.uk', color: '#2563EB',
   live: false, // preview: noindex everywhere. Set true (and add the custom domain in Cloudflare) to go live
 
@@ -40,13 +40,13 @@ export default {
   check: {
     lead: 'Care providers have to be registered: in England with Ofsted (children’s homes) or the Care Quality Commission (adult care), in Wales with Care Inspectorate Wales, in Scotland with the Care Inspectorate and in Northern Ireland with RQIA. Companies House doesn’t show registration or inspection ratings.',
     ask: 'Look up each of its homes with <a href="{regUrl}" rel="noopener">{reg} ↗</a> for the latest inspection report and rating, and ask to see the home’s statement of purpose.',
-    note: 'CareData will add each home’s registration and latest rating as a check when it adds the regulators’ own data.',
+    note: 'SocialCareData will add each home’s registration and latest rating as a check when it adds the regulators’ own data.',
     home: 'Care providers have to be registered with the care regulator in each nation, and Companies House doesn’t show registration or inspection ratings. Before you place anyone, look up the home’s latest inspection report with Ofsted or the CQC (England), Care Inspectorate Wales, the Care Inspectorate (Scotland) or RQIA (Northern Ireland).',
     tips: ['Check the home’s latest inspection report and rating with <a href="{regUrl}" rel="noopener">{reg}</a>.', 'Ask for the home’s statement of purpose and who its registered manager is.', 'Ask how placements are matched, and about staffing, training and education.', 'Visit before agreeing a placement.'],
     qa: 'Check the home’s registration and latest inspection report with {regLong}, and ask for its statement of purpose. The company record here shows who owns the provider and whether its filings are on time.',
   },
   about: {
-    limits: 'Companies House doesn’t say whether a provider is registered with a care regulator or how its homes are rated, and a business code is chosen by the firm itself, so CareData never describes a provider as registered, rated or approved. Check each home with Ofsted or the CQC in England, Care Inspectorate Wales, the Care Inspectorate in Scotland or RQIA in Northern Ireland.',
+    limits: 'Companies House doesn’t say whether a provider is registered with a care regulator or how its homes are rated, and a business code is chosen by the firm itself, so SocialCareData never describes a provider as registered, rated or approved. Check each home with Ofsted or the CQC in England, Care Inspectorate Wales, the Care Inspectorate in Scotland or RQIA in Northern Ireland.',
     gapFix: 'Adding the regulators’ own provider lists will fill some of these gaps and show which providers run children’s homes.',
   },
   soon: 'Ofsted and CQC ratings',

@@ -33,7 +33,7 @@ const FEESD = fs.existsSync('data/fees.json') ? read('data/fees.json') : {};
 const CHGD = fs.existsSync('data/charges.json') ? read('data/charges.json') : {};
 const OFFD = fs.existsSync('data/officers.json') ? read('data/officers.json') : {};
 const INSD = fs.existsSync('data/insolvency.json') ? read('data/insolvency.json') : {};
-// the Care Quality Commission's register (CareData only, tools/cqc-pull.mjs): '~' holds the lists the records point into
+// the Care Quality Commission's register (SocialCareData only, tools/cqc-pull.mjs): '~' holds the lists the records point into
 const CQCD = fs.existsSync('data/cqc.json') ? read('data/cqc.json') : {}, CQCM = CQCD['~'] || null;
 const SNAPS = fs.existsSync('data/snapshots') ? fs.readdirSync('data/snapshots').filter(f => /^\d{4}-\d{2}\.json$/.test(f)).sort().map(f => read('data/snapshots/' + f)) : [];
 const NOW = new Date((SRC.companiesPulled || new Date().toISOString()).slice(0, 10) + 'T12:00:00Z');

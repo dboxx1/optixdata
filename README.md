@@ -4,14 +4,14 @@ Ten UK industry directories, one for each Optix brand that doesn't have one yet.
 
 | Site | Folder | Optix brand | Who's in (from Companies House) | Who to check a firm with |
 |---|---|---|---|---|
-| CareData | `sites/care` | CareOptix | SIC 87900, 87200; names with *children's home*, *residential care* or *care home* | Ofsted / CIW / Care Inspectorate / RQIA |
+| SocialCareData | `sites/care` | CareOptix | SIC 87900, 87200; names with *children's home*, *residential care* or *care home* | Ofsted / CIW / Care Inspectorate / RQIA |
 | HaulageData | `sites/fleet` | FleetOptix | SIC 49410, 49420; names with *haulage*, *haulier*, *road transport* | Operator licence register (Traffic Commissioners) |
 | BuilderData | `sites/build` | BuildOptix | SIC 41201; names with *builders* or *building contractors* | FMB, CHAS, SafeContractor, Constructionline |
 | WasteData | `sites/waste` | WasteOptix | SIC 38110–38320, 39000; names with *waste*, *recycling* or *skips* | EA / NRW / SEPA / NIEA waste carrier registers |
 | RecruiterData | `sites/agency` | AgencyOptix | SIC 78200; names with *recruitment*, *staffing*, *personnel* or *resourcing* | Gangmaster licence register (Fair Work Agency), REC, APSCo |
 | CleaningData | `sites/clean` | CleanOptix | SIC 81210–81299; names with *cleaning* or *cleaners* (not dry cleaners) | BICSc, CSSA |
 | FacilitiesData | `sites/facility` | FacilityOptix | SIC 81100; names with *facilities management* or *FM services* | IWFM, CHAS, Gas Safe |
-| FireSafetyData | `sites/fire` | FireOptix | No SIC code of its own: names with *fire protection*, *fire safety*, *fire alarms* and similar | BAFE, FIRAS, LPCB, NSI, SSAIB |
+| FireData | `sites/fire` | FireOptix | No SIC code of its own: names with *fire protection*, *fire safety*, *fire alarms* and similar | BAFE, FIRAS, LPCB, NSI, SSAIB |
 | LettingsData | `sites/property` | PropertyOptix | SIC 68310; names with *lettings* or *estate agents* (not residents' management companies) | Redress schemes, Rent Smart Wales, Scottish Letting Agent Register |
 | SecurityData | `sites/secure` | SecureOptix | SIC 80100; names with *security services*, *guarding* or *door supervisors* (not cyber security) | SIA approved contractors and licence holders |
 
@@ -35,9 +35,9 @@ ScaffoldData and SolicitorData stay in their own repos for now. `test/scaffold.c
 
    | Site | Secret | Site | Secret |
    |---|---|---|---|
-   | CareData | `CH_API_KEY_CARE` | CleaningData | `CH_API_KEY_CLEAN` |
+   | SocialCareData | `CH_API_KEY_CARE` | CleaningData | `CH_API_KEY_CLEAN` |
    | HaulageData | `CH_API_KEY_FLEET` | FacilitiesData | `CH_API_KEY_FACILITY` |
-   | BuilderData | `CH_API_KEY_BUILD` | FireSafetyData | `CH_API_KEY_FIRE` |
+   | BuilderData | `CH_API_KEY_BUILD` | FireData | `CH_API_KEY_FIRE` |
    | WasteData | `CH_API_KEY_WASTE` | LettingsData | `CH_API_KEY_PROPERTY` |
    | RecruiterData | `CH_API_KEY_AGENCY` | SecurityData | `CH_API_KEY_SECURE` |
 
@@ -76,7 +76,7 @@ whose pages show the firm's company number (or registered postcode and name). Tw
 
 | Source | Tool and workflow | What it adds |
 |---|---|---|
-| CQC register (CareData) | `tools/cqc-pull.mjs`, `cqc.yml` (monthly, 4th) | Matched by company number: CQC provider ID, phone, website, and each registered service with beds and latest rating (`data/cqc.json`). The CQC website counts without the company number check. Shown in the CQC card on firm pages. |
+| CQC register (SocialCareData) | `tools/cqc-pull.mjs`, `cqc.yml` (monthly, 4th) | Matched by company number: CQC provider ID, phone, website, and each registered service with beds and latest rating (`data/cqc.json`). The CQC website counts without the company number check. Shown in the CQC card on firm pages. |
 | Google search (Serper) | `tools/web-search.mjs`, `web-search.yml` (by hand) | For established firms with no site yet (2+ years old, more than micro accounts), biggest first: up to 4 possible sites each, which must pass the usual check. One credit per firm; each firm is searched once (`data/web-search.json`). Key: the `SERPER_API_KEY` secret. |
 
 ## Size and Cloudflare's file limit

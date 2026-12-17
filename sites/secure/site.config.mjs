@@ -5,7 +5,7 @@ const SIA_ACS = 'https://www.services.sia.homeoffice.gov.uk/Pages/acs-roac.aspx'
 const SIA_LICENCE = 'https://www.gov.uk/check-a-private-security-licence';
 
 export default {
-  id: 'secure', name: 'SecurityData', slug: 'securitydata', url: 'https://securitydata.co.uk', email: 'hello@securitydata.co.uk',
+  id: 'secure', name: 'SecurityData', slug: 'securitydata', url: 'https://securitydata.uk', email: 'hello@securitydata.uk',
   optix: 'SecureOptix', optixUrl: 'https://secureoptix.co.uk', color: '#1e3a8a',
   live: false, // preview: noindex everywhere. Set true (and add the custom domain in Cloudflare) to go live
 

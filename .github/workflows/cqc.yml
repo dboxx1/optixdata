@@ -1,7 +1,7 @@
 name: CQC register
 
 # Monthly: reads the Care Quality Commission's register of active care services in England (its "care directory with
-# filters", published on the 1st of each month) and matches it to CareData's firms by Companies House number. Keeps
+# filters", published on the 1st of each month) and matches it to SocialCareData's firms by Companies House number. Keeps
 # each firm's CQC phone, website and registered locations (tools/cqc-pull.mjs). Open Government Licence v3.0.
 on:
   schedule:
@@ -32,13 +32,13 @@ jobs:
           mkdir -p cqc
           url="${{ inputs.url }}"
           if [ -z "$url" ]; then
-            page=$(curl -sSL --retry 3 -A 'CareDataBot/1.0 (+https://caredata.co.uk/about/#crawler)' https://www.cqc.org.uk/about-us/transparency/using-cqc-data)
+            page=$(curl -sSL --retry 3 -A 'SocialCareDataBot/1.0 (+https://socialcaredata.uk/about/#crawler)' https://www.cqc.org.uk/about-us/transparency/using-cqc-data)
             url=$(echo "$page" | grep -oiE '(https://www\.cqc\.org\.uk)?/system/files/[^"]*HSCA(%20|_| )Active(%20|_| )Locations[^"]*\.ods' | head -1)
             case "$url" in /*) url="https://www.cqc.org.uk$url";; esac
           fi
           [ -n "$url" ] || { echo "::error::No register link found on cqc.org.uk"; exit 1; }
           echo "Register: $url"
-          curl -sSL --retry 3 -A 'CareDataBot/1.0 (+https://caredata.co.uk/about/#crawler)' -o cqc/locations.ods "$url"
+          curl -sSL --retry 3 -A 'SocialCareDataBot/1.0 (+https://socialcaredata.uk/about/#crawler)' -o cqc/locations.ods "$url"
           ls -la cqc; file cqc/locations.ods
       - name: Turn it into CSV
         run: |

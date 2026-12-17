@@ -11,7 +11,7 @@
 // What it reads, from the firm's own pages only: website address, logo and icon links, links to the firm's
 // social accounts, its main phone number, the accreditations it names (the site's own list),
 // services named in its menus and headings, office and yard postcodes and its careers page. It stores facts, never
-// copied text, and no personal data about staff. It honours robots.txt (user agent <Name>Bot, e.g. CareDataBot) and reads at most a few pages
+// copied text, and no personal data about staff. It honours robots.txt (user agent <Name>Bot, e.g. HaulageDataBot) and reads at most a few pages
 // per site.
 //
 //   node tools/web-crawl.mjs --site care --shard 0 --of 6 --out part   crawl one slice of firms into part/web-0.json
