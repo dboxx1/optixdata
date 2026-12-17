@@ -28,11 +28,11 @@ const SOC_SVG = {"facebook": "<svg class=\"si\" viewBox=\"0 0 24 24\" fill=\"cur
     const pounds = lines !== ST_OTHER;
     const head = `<tr><th scope="col"><span class="vh">Line</span></th>${cols.map((r, i) => `<th scope="col"${i > 1 ? ` class="c${i + 1}"` : ''}>${esc(shortD(r.d).replace(/^\d+ /, ''))}${pounds ? '<small>£</small>' : ''}</th>`).join('')}</tr>`;
     const body = used.map(([k, l, t]) => {
-      if (t === 'h') return `<tr class="st-h"><td colspan="${cols.length + 1}">${esc(l)}</td></tr>`;
+      if (t === 'h') return `<tr class="st-h"><td colspan="${cols.length + 1}"><span>${esc(l)}</span></td></tr>`;
       const lab = Array.isArray(l) ? l[latest(k) < 0 ? 1 : 0] : k === 'tax' && latest(k) < 0 ? 'Tax credit' : l;
       return `<tr${t === 's' ? ' class="st-s"' : t === 't' ? ' class="st-t"' : ''}><td class="st-l">${esc(lab)}</td>${cols.map((r, i) => { const v = val(r, k, t); return `<td${i > 1 ? ` class="c${i + 1}"` : ''}>${v == null ? '<span class="na">—</span>' : t === 'n' ? gb(v) : pounds ? stNum(v) : '£' + stNum(v)}</td>`; }).join('')}</tr>`;
     }).join('');
-    return `<div class="tblw"><table class="tbl lawt fin stmt"><thead>${head}</thead><tbody>${body}</tbody></table></div>`;
+    return `<div class="tblw"><table class="tbl lawt fin stmt" data-nocols><thead>${head}</thead><tbody>${body}</tbody></table></div>`;
   }
   const today = new Date().toISOString().slice(0, 10), past = d => d && d < today;
   const plural = (v, a, b = a + 's') => `${gb(v)} ${v === 1 ? a : b}`;

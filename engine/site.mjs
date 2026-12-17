@@ -140,7 +140,11 @@ const F = RAW.map(r => {
   const nm = tc(r.name), town = tc(r.addr[2] || r.addr[3] || ''), pc = (r.addr[4] || '').toUpperCase(), nation = nationOf(r);
   const allOwn = (PSC[r.n] || []).filter(o => kindOf(o.kind) && o.name);
   const own = allOwn.filter(o => !o.ceased), exOwn = allOwn.filter(o => o.ceased);
-  const fin = Object.entries(ACCTS[r.n] || {}).filter(([d]) => d <= ISO).sort((a, z) => a[0].localeCompare(z[0])).map(([d, v]) => ({d, ...v}));
+  // a year end with only one or two balance figures, within a fortnight of a fuller one, is the same balance sheet tagged
+  // at an opening date (1 May for a 30 April year end): it isn't a year of its own
+  const fin0 = Object.entries(ACCTS[r.n] || {}).filter(([d]) => d <= ISO).sort((a, z) => a[0].localeCompare(z[0])).map(([d, v]) => ({d, ...v}));
+  const near = (a, b) => Math.abs(Date.parse(a) - Date.parse(b)) <= 14 * 864e5;
+  const fin = fin0.filter(x => Object.keys(x).length > 3 || !fin0.some(y => y !== x && Object.keys(y).length > Object.keys(x).length && near(x.d, y.d)));
   const web = WEBD[r.n] && WEBD[r.n].url ? WEBD[r.n] : null;
   const fee = web && FEESD[r.n] && FEESD[r.n].p ? FEESD[r.n] : null;
   const stmt = (PSC[r.n] || []).find(o => o.statement);
@@ -237,11 +241,11 @@ function stmt(rows, lines) {
   const pounds = lines !== ST_OTHER;
   const head = `<tr><th scope="col"><span class="vh">Line</span></th>${cols.map((r, i) => `<th scope="col"${i > 1 ? ` class="c${i + 1}"` : ''}>${esc(shortD(r.d).replace(/^\d+ /, ''))}${pounds ? '<small>£</small>' : ''}</th>`).join('')}</tr>`;
   const body = used.map(([k, l, t]) => {
-    if (t === 'h') return `<tr class="st-h"><td colspan="${cols.length + 1}">${esc(l)}</td></tr>`;
+    if (t === 'h') return `<tr class="st-h"><td colspan="${cols.length + 1}"><span>${esc(l)}</span></td></tr>`;
     const lab = Array.isArray(l) ? l[latest(k) < 0 ? 1 : 0] : k === 'tax' && latest(k) < 0 ? 'Tax credit' : l;
     return `<tr${t === 's' ? ' class="st-s"' : t === 't' ? ' class="st-t"' : ''}><td class="st-l">${esc(lab)}</td>${cols.map((r, i) => { const v = val(r, k, t); return `<td${i > 1 ? ` class="c${i + 1}"` : ''}>${v == null ? '<span class="na">—</span>' : t === 'n' ? gb(v) : pounds ? stNum(v) : '£' + stNum(v)}</td>`; }).join('')}</tr>`;
   }).join('');
-  return `<div class="tblw"><table class="tbl lawt fin stmt"><thead>${head}</thead><tbody>${body}</tbody></table></div>`;
+  return `<div class="tblw"><table class="tbl lawt fin stmt" data-nocols><thead>${head}</thead><tbody>${body}</tbody></table></div>`;
 }
 const AREA = CFG.areas; // services the crawler reads from firms' websites: {key: label}
 const SOCN = {li:['LinkedIn', 'in'], fb:['Facebook', 'facebook'], x:['X', 'x'], ig:['Instagram', 'instagram'], yt:['YouTube', 'youtube'], tt:['TikTok', 'tiktok']};
@@ -585,7 +589,7 @@ function carbonHtml(f) {
   const chg = (k, u) => P && P[k] != null && L[k] != null && P[k] ? ` <span class="mute">\u00B7 ${L[k] >= P[k] ? 'up' : 'down'} ${Math.abs(Math.round((L[k] / P[k] - 1) * 100))}% on the year to ${esc(shortD(P.d))}</span>` : '';
   const t = v => v >= 100 ? gb(Math.round(v)) : String(Math.round(v * 10) / 10);
   const emp = L.emp || null;
-  const series = R.filter(r => r.ghg != null).slice(-6).map(r => ['YE ' + shortD(r.d).replace(/^\d+ /, ''), r.ghg, `<b>${t(r.ghg)} t</b> CO\u2082e, year to ${esc(shortD(r.d))}`]);
+  const series = R.filter(r => r.ghg != null).slice(-6).map(r => [shortD(r.d).replace(/^\d+ /, '').replace(/ 20(\d\d)$/, ' \u2019$1'), r.ghg, `<b>${t(r.ghg)} t</b> CO\u2082e, year to ${esc(shortD(r.d))}`]);
   return `<section class="card" id="carbon"><header><h2 style="font-size:16px">${esc(f.nm)} energy and carbon</h2><span class="mute" style="font-size:13px">Year to ${esc(shortD(L.d))}</span></header>` + kv([
     ['Greenhouse gas emissions', L.ghg != null ? `${t(L.ghg)} tonnes CO\u2082e${chg('ghg')}` : ''],
     ['Energy used', L.kwh != null ? `${gb(L.kwh)} kWh${chg('kwh')}` : ''],
@@ -1062,7 +1066,7 @@ function firmPage(f) {
     const e = f.fin.filter(r => r.emp != null), n = f.fin.filter(r => r.net != null);
     const trend = [e.length > 1 ? (e[e.length - 1].emp === e[e.length - 2].emp ? `Average employees stayed at ${gb(e[e.length - 1].emp)} in the year to ${shortD(e[e.length - 1].d)}.` : `Average employees went from ${gb(e[e.length - 2].emp)} to ${gb(e[e.length - 1].emp)} in the year to ${shortD(e[e.length - 1].d)}.`) : '', n.length > 1 ? `Net assets ${n[n.length - 1].net >= n[n.length - 2].net ? 'rose' : 'fell'} from ${money(n[n.length - 2].net)} to ${money(n[n.length - 1].net)}.` : ''].filter(Boolean).join(' ');
     // charts: figures with two or more years, all zero or above (one axis from zero), most useful first
-    const yrs = f.fin.slice(-6), yl = d => 'YE ' + shortD(d).replace(/^\d+ /, '');
+    const yrs = f.fin.slice(-6), yl = d => shortD(d).replace(/^\d+ /, '').replace(/ 20(\d\d)$/, ' \u2019$1');
     const charts = [['emp', 'Employees', v => gb(v)], ['turn', 'Turnover', money], ['net', 'Net assets', money], ['cash', 'Cash', money], ['debt', 'Owed to the firm', money], ['nca', 'Net current assets', money]]
       .map(([k, l, fm]) => [l, fm, yrs.filter(r => r[k] != null).map(r => [yl(r.d), r[k], `<b>${fm(r[k])}</b> ${esc(l.toLowerCase())}, year to ${esc(shortD(r.d))}`])])
       .filter(([, , d]) => d.length >= 2 && d.every(x => x[1] >= 0)).slice(0, 4);
