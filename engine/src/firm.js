@@ -50,8 +50,10 @@ const SOC_SVG = {"facebook": "<svg class=\"si\" viewBox=\"0 0 24 24\" fill=\"cur
         + `<p class="note">${W.by === 'cqc' ? 'Given as the firm’s website in the Care Quality Commission’s register.' : `Found because the site shows company number ${esc(f.n)}, or its registered office with its name.`}</p>`);
     }
     if (f.cqcH) main += f.cqcH; // the CQC card, drawn by the build
+    if (f.ofsH) main += f.ofsH; // Ofsted registrations, drawn by the build
     if (f.olicH) main += f.olicH; // operator licences, drawn by the build
-    if (f.conH) main += f.conH; // public sector contracts, drawn by the build
+    if (f.conH) main += f.conH;
+    if (f.hseH) main += f.hseH; // HSE notices, drawn by the build // public sector contracts, drawn by the build
     if (f.fee && f.fee.p && W) {
       const keys = Object.keys(C.pk).filter(k => f.fee.p[k]), pgs = [...new Set(keys.map(k => f.fee.p[k][2]))];
       main += card('prices', `${esc(f.nm)}’s published prices`, `<span class="mute" style="font-size:13px">Read ${esc(shortD(f.fee.at))}</span>`, kv(keys.map(k => { const [lo, hi, , b250] = f.fee.p[k];
@@ -92,8 +94,8 @@ const SOC_SVG = {"facebook": "<svg class=\"si\" viewBox=\"0 0 24 24\" fill=\"cur
     const glance = [...(W ? [['Website', `<a href="${esc(W.url)}" rel="nofollow noopener" target="_blank">${esc(W.host)}</a>`]] : []), ['Company number', `<a href="${ch}" rel="nofollow noopener" target="_blank">${esc(f.n)}</a>`], ['Type', esc(f.t)], ['Town', f.town && C.town[f.town] ? `<a href="${C.town[f.town]}">${esc(f.town)}</a>` : esc(f.town || '—')], W && W.acc && W.acc.length ? ['Names', esc(W.acc.slice(0, 3).map(a => (C.accn[a] || a).replace(/ member$/, '')).join(', '))] : ['Nation', esc(f.nat)], ['Accounts', esc(f.acc[0])]];
     const stats = [f.inc && [f.inc.slice(0, 4), 'Founded'], [`${f.sc}/6`, 'Checks passed'], f.emp != null ? [gb(f.emp), 'Employees'] : [String((f.own || []).length), 'Owners named'], f.yrs != null && [String(f.yrs), f.yrs === 1 ? 'Year trading' : 'Years trading']].filter(Boolean);
     const sk = {ok:'Active on Companies House', od:'Active, filings overdue', so:'Proposal to strike off'}[f.sk] || f.st;
-    const nav = ['overview', 'insolvency', 'score', 'web', 'cqc', 'licence', 'contracts', 'prices', 'money', 'pay', 'company', 'owners', 'directors', 'regulator'].filter(id => main.includes(`id="${id}"`));
-    const LBL = {overview:'Overview', score:'Checks', web:'Website', cqc:'CQC', licence:'Licence', contracts:'Contracts', prices:'Prices', money:'Accounts', pay:'Paying suppliers', company:'Company', owners:'Owners', directors:'Directors', insolvency:'Insolvency', regulator:'Hiring checks'};
+    const nav = ['overview', 'insolvency', 'score', 'web', 'cqc', 'ofsted', 'licence', 'contracts', 'hse', 'prices', 'money', 'pay', 'company', 'owners', 'directors', 'regulator'].filter(id => main.includes(`id="${id}"`));
+    const LBL = {overview:'Overview', score:'Checks', web:'Website', cqc:'CQC', ofsted:'Ofsted', licence:'Licence', contracts:'Contracts', hse:'HSE notices', prices:'Prices', money:'Accounts', pay:'Paying suppliers', company:'Company', owners:'Owners', directors:'Directors', insolvency:'Insolvency', regulator:'Hiring checks'};
     root.innerHTML = `<header class="phero bhero hb" id="top"><div class="bgrid" aria-hidden="true"></div><div class="wrap"><div class="bh"><div class="bhl"><p class="pk"><i class="k-${f.sk === 'ok' ? 'ok' : f.sk === 'ins' ? 'nm' : f.sk}"></i>${esc(sk)}</p><div class="idb">${mono}<div><h1>${esc(f.nm)}</h1><div class="sub">${[f.llp ? 'LLP' : '⟪Firm⟫', f.town, f.inc && 'since ' + f.inc.slice(0, 4)].filter(Boolean).map(esc).join(' · ')}</div></div></div>`
       + `<p class="abt">${esc(f.llp ? `Limited liability partnership registered in ${f.nat}.` : `⟪Firm⟫ at Companies House, based in ${f.town || f.nat}.`)}</p><div class="acts">${W ? `<a class="b1" href="${esc(W.url)}" rel="nofollow noopener" target="_blank">Visit ${esc(W.host)} ↗</a>` : `<a class="b1" href="${ch}" rel="nofollow noopener" target="_blank">View on Companies House ↗</a>`}<a class="b2" href="#regulator">How to check ⟪a_pro⟫</a></div></div>`
       + `<aside class="glance"><h2>At a glance</h2>${glance.map(([k, v]) => `<div><span>${esc(k)}</span><b style="font-weight:500">${v}</b></div>`).join('')}</aside></div></div><div class="pbar"><dl class="pstats wrap">${stats.map(([v, l]) => `<div><dt>${esc(l)}</dt><dd>${esc(v)}</dd></div>`).join('')}</dl></div></header>`

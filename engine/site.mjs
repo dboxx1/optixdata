@@ -40,6 +40,10 @@ const CQCD = fs.existsSync('data/cqc.json') ? read('data/cqc.json') : {}, CQCM =
 const OLICD = fs.existsSync('data/olic.json') ? read('data/olic.json') : {}, OLICM = OLICD['~'] || null;
 // what larger firms publish (tools/bigfirm-pull.mjs): payment practices, gender pay gap, modern slavery statement
 const BIGD = fs.existsSync('data/bigfirm.json') ? read('data/bigfirm.json') : {}, BIGM = BIGD['~'] || null;
+// Ofsted-registered children's social care (tools/ofsted-pull.mjs): {n: [[urn, kind, local authority, places, registered, rating o/g/r/i, rated, name or '']]}
+const OFSD = fs.existsSync('data/ofsted.json') ? read('data/ofsted.json') : {}, OFSM = OFSD['~'] || null;
+// HSE enforcement notices (tools/hse-pull.mjs): {n: [[notice no, type, date, local authority, activity]]}
+const HSED = fs.existsSync('data/hse.json') ? read('data/hse.json') : {}, HSEM = HSED['~'] || null;
 const CONTD = fs.existsSync('data/contracts.json') ? read('data/contracts.json') : {}, CONT_ON = Object.keys(CONTD).length > 0;
 const SNAPS = fs.existsSync('data/snapshots') ? fs.readdirSync('data/snapshots').filter(f => /^\d{4}-\d{2}\.json$/.test(f)).sort().map(f => read('data/snapshots/' + f)) : [];
 const NOW = new Date((SRC.companiesPulled || new Date().toISOString()).slice(0, 10) + 'T12:00:00Z');
@@ -151,7 +155,7 @@ const F = RAW.map(r => {
   const out = SHELL.test(r.name) ? 'shell' : NOT_LAW_BODY.test(r.name) ? 'not-firm' : r.why !== 'sic' && NOT_FIRM.test(r.name) ? 'not-firm' : (r.acc.cat || '').toUpperCase() === 'DORMANT' ? 'dormant' : '';
   const emp = [...fin].reverse().find(x => x.emp != null);
   const ofr = OFFD[r.n], offs = ofr ? ofr.o.map(([name, role, from, to]) => ({name:offName(name, role), role, from, to})) : [];
-  return {...r, con:CONTD[r.n] || null, olic:OLICD[r.n] || null, big:BIGD[r.n] || null, nm, town, pc, nation, region: regionOf(nation, pc, town), own, exOwn, fin, web, fee, chg, emp: emp ? emp.emp : null, empD: emp ? emp.d : null, stmt, dirs:offs.filter(o => !o.to), exDirs:offs.filter(o => o.to).sort((a, z) => z.to.localeCompare(a.to)), exN:ofr ? (ofr.r ?? 0) : 0, offAt:ofr ? ofr.at : null, nDir:ofr ? offs.filter(o => !o.to && isBoard(o.role)).length : null, ins:INSD[r.n] && INSD[r.n].c.length ? INSD[r.n].c : null, cqc:CQCM && CQCD[r.n] && CQCD[r.n].l ? CQCD[r.n] : null, stKey: st, accL, accR, ck, sc: Object.values(ck).filter(Boolean).length, yrs: yrsSince(r.inc), out};
+  return {...r, con:CONTD[r.n] || null, olic:OLICD[r.n] || null, big:BIGD[r.n] || null, ofs:OFSD[r.n] || null, hse:HSED[r.n] || null, nm, town, pc, nation, region: regionOf(nation, pc, town), own, exOwn, fin, web, fee, chg, emp: emp ? emp.emp : null, empD: emp ? emp.d : null, stmt, dirs:offs.filter(o => !o.to), exDirs:offs.filter(o => o.to).sort((a, z) => z.to.localeCompare(a.to)), exN:ofr ? (ofr.r ?? 0) : 0, offAt:ofr ? ofr.at : null, nDir:ofr ? offs.filter(o => !o.to && isBoard(o.role)).length : null, ins:INSD[r.n] && INSD[r.n].c.length ? INSD[r.n].c : null, cqc:CQCM && CQCD[r.n] && CQCD[r.n].l ? CQCD[r.n] : null, stKey: st, accL, accR, ck, sc: Object.values(ck).filter(Boolean).length, yrs: yrsSince(r.inc), out};
 });
 // slugs: the firm's name, with the company number added where two names collide
 { const seen = {}; for (const f of F) { const s = slugify(f.nm) || f.n.toLowerCase(); seen[s] = (seen[s] || 0) + 1; }
@@ -190,8 +194,8 @@ const hasPage = f => PAGED.has(f);
 // says more than a register lookup: accounts figures we've read, plus its website, a second year of figures or a CQC
 // registration, plus its directors once those have been read. Thinner pages are still there for people (noindex,
 // follow), so a new domain's first crawl finds only substantial pages; firms join as their data fills in.
-// A register record counts like a website: CQC registration, an operator licence, or public sector contracts won.
-const thinFirm = f => f.stKey === 'ins' || f.sc < 3 || !f.fin.length || !(f.web || f.fin.length >= 2 || f.cqc || f.con || f.olic) || (!!f.offAt && !f.dirs.length);
+// A register record counts like a website: CQC or Ofsted registration, an operator licence, or public sector contracts won.
+const thinFirm = f => f.stKey === 'ins' || f.sc < 3 || !f.fin.length || !(f.web || f.fin.length >= 2 || f.cqc || f.ofs || f.con || f.olic) || (!!f.offAt && !f.dirs.length);
 // a town page is offered to search engines once it lists at least TOWN_MIN firms with full pages
 const thinTown = t => TOWNS[t].filter(f => hasPage(f) && !thinFirm(f)).length < TOWN_MIN;
 const DYN = MODE === 'preview' || PAGED.size < LIVE.length + INSV.length; // some firms are drawn by the data-driven page
@@ -502,6 +506,38 @@ function cqcHtml(f) {
   ]) + (bands.length ? `<div class="chips"><span class="mute" style="font-size:13px;width:100%">Who its services are for</span>${bands.map(b => `<span class="chip">${esc(b)}</span>`).join('')}</div>` : '')
     + tbl(c.l.slice(0, 12)) + (c.l.length > 12 ? `<details class="pex"><summary>The other ${gb(c.l.length - 12)} services</summary>${tbl(c.l.slice(12))}</details>` : '')
     + `<p class="note">From the Care Quality Commission\u2019s register of care services in England, read ${esc(shortD(CQCM.at))} and matched by company number. Each rating is CQC\u2019s latest overall rating for that service. Contains CQC information licensed under the Open Government Licence v3.0. <a href="${cqcUrl(prov)}" rel="nofollow noopener">See it on CQC \u2197</a></p></section>`;
+}
+// Ofsted card: children's homes, fostering agencies, supported accommodation and the like that the firm runs
+const OFS_RATE = {o:['Outstanding', 'rt-o'], g:['Good', 'rt-g'], r:['Requires improvement', 'rt-r'], i:['Inadequate', 'rt-i']};
+const ofsRate = k => OFS_RATE[k] ? `<span class="rt ${OFS_RATE[k][1]}">${OFS_RATE[k][0]}</span>` : '<span class="mute">Not inspected yet</span>';
+const ofsUrl = urn => 'https://reports.ofsted.gov.uk/search?q=' + encodeURIComponent(urn);
+const ofsSum = L => { const rc = {}; for (const x of L) if (x[5]) rc[x[5]] = (rc[x[5]] || 0) + 1; return {places:L.reduce((t, x) => t + (x[3] || 0), 0), homes:L.filter(x => /children.s home/i.test(x[1])).length,
+  kinds:[...new Set(L.map(x => x[1].replace(/:.*$/, '')))], rates:Object.keys(OFS_RATE).filter(k => rc[k]).map(k => `${rc[k]} ${OFS_RATE[k][0].toLowerCase()}`)}; };
+function ofsHtml(f) {
+  const L = f.ofs; if (!L || !L.length) return '';
+  const S = ofsSum(L);
+  const row = x => `<tr><td><a href="${ofsUrl(x[0])}" rel="nofollow noopener">${x[7] ? esc(x[7]) : esc(x[1].replace(/:.*$/, ''))} \u2197</a><small>URN ${esc(x[0])}${x[7] ? '' : ' \u00B7 name withheld by Ofsted'}</small></td><td>${esc(x[2])}</td><td>${x[3] ? gb(x[3]) : '<span class="na">\u2014</span>'}</td><td>${ofsRate(x[5])}${x[6] ? `<small>${esc(shortD(x[6]))}</small>` : ''}</td></tr>`;
+  const tbl = xs => `<div class="tblw"><table class="tbl lawt cqct"><thead><tr><th scope="col">Setting</th><th scope="col">Local authority</th><th scope="col">Places</th><th scope="col">Latest judgement</th></tr></thead><tbody>${xs.map(row).join('')}</tbody></table></div>`;
+  return `<section class="card" id="ofsted"><header><h2 style="font-size:16px">${esc(f.nm)} with Ofsted</h2><span class="mute" style="font-size:13px">${plural(L.length, 'registered setting')}</span></header>` + kv([
+    ['Registered settings', `${gb(L.length)}${S.homes ? ` <span class="mute">\u00B7 ${plural(S.homes, 'children\u2019s home')}</span>` : ''}`],
+    ['Kinds of provision', esc(S.kinds.join(', '))],
+    ['Places', S.places ? gb(S.places) : ''],
+    ['Latest judgements', S.rates.length ? esc(S.rates.join(', ')) : '<span class="mute">None inspected yet</span>'],
+    ['Local authorities', esc([...new Set(L.map(x => x[2]))].slice(0, 5).join(', '))],
+  ]) + tbl(L.slice(0, 12)) + (L.length > 12 ? `<details class="pex"><summary>The other ${gb(L.length - 12)} settings</summary>${tbl(L.slice(12))}</details>` : '')
+    + `<p class="note">From Ofsted\u2019s data on children\u2019s social care providers in England (${esc(OFSM.at.slice(0, 4))}), matched by the provider\u2019s owning organisation. The judgement shown is the overall experiences and progress of children and young people at the latest full inspection. Ofsted withholds the names and addresses of children\u2019s homes to keep children safe. Contains public sector information licensed under the Open Government Licence v3.0.</p></section>`;
+}
+// HSE card: improvement and prohibition notices on HSE's public register (kept there for five years)
+const hseUrl = no => 'https://notices.hse.gov.uk/details/' + encodeURIComponent(no);
+function hseHtml(f) {
+  const L = f.hse; if (!L || !L.length) return '';
+  const pro = L.filter(x => /prohibition/i.test(x[1])).length;
+  const row = x => `<tr><td>${esc(shortD(x[2]))}</td><td>${esc(x[1])}</td><td>${esc(x[3])}</td><td><a href="${hseUrl(x[0])}" rel="nofollow noopener">${esc(x[0])} \u2197</a></td></tr>`;
+  return `<section class="card" id="hse"><header><h2 style="font-size:16px">${esc(f.nm)} on HSE\u2019s register of notices</h2><span class="mute" style="font-size:13px">${plural(L.length, 'notice')} in five years</span></header>` + kv([
+    ['Notices', `${gb(L.length)}${pro ? ` <span class="mute">\u00B7 ${gb(pro)} prohibition, ${gb(L.length - pro)} improvement</span>` : ''}`],
+    ['Latest', esc(longD(L[0][2]))],
+  ]) + `<div class="tblw"><table class="tbl lawt cont"><thead><tr><th scope="col">Issued</th><th scope="col">Notice</th><th scope="col">Local authority</th><th scope="col">Notice number</th></tr></thead><tbody>${L.slice(0, 15).map(row).join('')}</tbody></table></div>`
+    + `<p class="note">From the Health and Safety Executive\u2019s public register of enforcement notices in Great Britain, read ${esc(shortD(HSEM.at))}. An improvement notice requires a firm to put something right by a deadline; a prohibition notice stops an activity until a risk is dealt with. A notice is not a prosecution or a conviction, and the firm may have appealed it. Matched by the firm\u2019s exact registered name and date; HSE\u2019s register names the recipient but gives no company number. Contains public sector information licensed under the Open Government Licence v3.0.</p></section>`;
 }
 // Paying suppliers and staff: what a larger firm must publish (payment practices, gender pay gap, modern slavery)
 const pct = v => v == null ? '' : `${Math.round(v * 10) / 10}%`;
@@ -854,6 +890,8 @@ const dynData = f => strip({
   ins:f.ins ? f.ins.map(([k, ds]) => [insKind(k), ds.filter(([, d]) => d).sort((a, z) => a[1].localeCompare(z[1])).map(([t, d]) => [insDate(t), d])]) : null,
   cqcH:f.cqc ? cqcHtml(f) : null,
   olicH:f.olic ? olicHtml(f) : null,
+  ofsH:f.ofs ? ofsHtml(f) : null,
+  hseH:f.hse ? hseHtml(f) : null,
   bigH:f.big ? bigHtml(f) : null,
   conH:f.con ? conHtml(f) : null,
   fee:f.fee ? {at:f.fee.at, pages:f.fee.pages, p:Object.fromEntries(Object.keys(PK).filter(k => f.fee.p[k]).map(k => [k, [f.fee.p[k].lo, f.fee.p[k].hi, f.fee.p[k].pg, f.fee.p[k].b250]]))} : null,
@@ -868,7 +906,7 @@ function dynFirmPage() {
 }
 
 // ---------- firm pages ----------
-const SECL = {score:'Checks', web:'Website', cqc:'CQC', licence:'Licence', contracts:'Contracts', pay:'Paying suppliers', money:'Accounts', company:'Company', charges:'Borrowing', owners:'Owners', directors:'Directors', insolvency:'Insolvency', history:'Timeline', regulator:'Hiring checks', faq:'Quick answers'};
+const SECL = {score:'Checks', web:'Website', cqc:'CQC', ofsted:'Ofsted', licence:'Licence', contracts:'Contracts', hse:'HSE notices', pay:'Paying suppliers', money:'Accounts', company:'Company', charges:'Borrowing', owners:'Owners', directors:'Directors', insolvency:'Insolvency', history:'Timeline', regulator:'Hiring checks', faq:'Quick answers'};
 const secnav = main => {
   const ids = [...main.matchAll(/<section class="card" id="([a-z]+)"/g)].map(m => m[1]).filter((v, i, a) => SECL[v] && a.indexOf(v) === i);
   return `<nav class="secnav" id="secnav" aria-label="On this page"><a href="#overview">Overview</a>${ids.map(id => `<a href="#${id}">${SECL[id]}</a>`).join('')}<a href="#related">Nearby</a></nav>`;
@@ -956,8 +994,10 @@ function firmPage(f) {
       + `<p class="note">${W.by === 'cqc' ? 'Given as the firm\u2019s website in the Care Quality Commission\u2019s register.' : W.by === 'number' ? `Found because the site shows company number ${esc(f.n)}.` : 'Found because the site shows the firm\u2019s name and registered office postcode.'} Facts read from the firm\u2019s own pages; services are the ones its menus and headings name, and an accreditation named on a site isn\u2019t proof of membership. <a href="${L('about/#crawler')}">How we read websites</a></p></section>`;
   }
   main += cqcHtml(f);
+  main += ofsHtml(f);
   main += olicHtml(f);
   main += conHtml(f);
+  main += hseHtml(f);
   // accounts figures: a small chart per figure over the years, then the table
   if (f.fin.length) {
     const cols = [['emp', 'Employees', v => gb(v)], ['turn', 'Turnover', money], ['profit', 'Profit', money], ['net', 'Net assets', money], ['cash', 'Cash', money], ['nca', 'Net current assets', money], ['debt', 'Owed to the firm', money], ['cr1', 'Owes within a year', money], ['cr2', 'Owes after a year', money], ['ret', 'Retained profits', money]].filter(([k]) => f.fin.some(r => r[k] != null) && !((k === 'turn' || k === 'profit') && f.fin.some(r => r.gross != null || r.op != null || r.pbt != null || r.staff != null || r.dirpay != null)));
@@ -1013,6 +1053,8 @@ function firmPage(f) {
     for (const o of [...f.dirs, ...f.exDirs]) if (isBoard(o.role)) { if (o.from && o.from > (f.inc || '')) T.push([o.from, `${o.name} joined as ${roleLc(o.role)}`]); if (o.to) T.push([o.to, `${o.name} stepped down as ${roleLc(o.role)}`]); }
     for (const [k, ds] of f.ins || []) for (const [t, d] of ds) if (d) T.push([d, `${insDate(t)}: ${insKind(k).toLowerCase()}`]);
     if (f.cqc && f.cqc.since) T.push([f.cqc.since, 'Registered with the Care Quality Commission']);
+    if (f.ofs) for (const x of f.ofs) if (x[4]) T.push([x[4], `Registered a ${x[1].replace(/:.*$/, '').toLowerCase()} with Ofsted`]);
+    if (f.hse) for (const x of f.hse.slice(0, 5)) T.push([x[2], `HSE ${x[1].toLowerCase()} notice`]);
     if (f.con) { const S = conSum(f.con); if (S.first !== '9999') T.push([S.first, `First public sector contract: ${f.con.find(r => r[1] === S.first)[2]}`]); if (S.last && S.last !== S.first) T.push([S.last, `Latest public sector contract: ${f.con.find(r => r[1] === S.last)[2]}`]); }
     const finD = new Set(f.fin.map(r => r.d));
     for (const r of f.fin) T.push([r.d, `Year end: ${[r.emp != null && plural(r.emp, 'employee'), r.net != null && 'net assets ' + money(r.net), r.turn != null && 'turnover ' + money(r.turn)].filter(Boolean).join(', ') || 'accounts filed'}`]);
@@ -1034,6 +1076,8 @@ function firmPage(f) {
   if (f.cqc) { const {homes, rates} = cqcSum(f.cqc); qa.push([`Is ${f.nm} registered with the CQC?`, `Yes. ${f.nm} is registered with the Care Quality Commission as provider ${f.cqc.p[0]}, with ${plural(f.cqc.l.length, 'service')} in England${homes ? `, ${homes === f.cqc.l.length ? (homes === 1 ? 'a care home' : 'all care homes') : `${plural(homes, 'care home')} among them`}` : ''}.${rates.length ? ` Latest CQC ratings: ${andList(rates)}.` : ''}`]); }
   if (f.big && f.big.pp && f.big.pp[0] && f.big.pp[0][1] != null) { const P = f.big.pp[0]; qa.push([`How quickly does ${f.nm} pay its suppliers?`, `${f.nm} took an average of ${P[1]} days to pay its suppliers in the six months to ${longD(P[0])}, according to the payment practices report it filed with the government.${P[2] != null ? ` It paid ${pct(P[2])} of invoices within 30 days` : ''}${P[5] != null ? `${P[2] != null ? ' and' : ' It'} paid ${pct(P[5])} later than the agreed terms` : ''}${P[2] != null || P[5] != null ? '.' : ''}`]); }
   if (f.big && f.big.gpg && f.big.gpg[0] && f.big.gpg[0][2] != null) { const G = f.big.gpg[0]; qa.push([`What is ${f.nm}’s gender pay gap?`, `In its ${G[0]} report, ${f.nm}’s median hourly pay was ${G[2] === 0 ? 'the same for women and men' : G[2] > 0 ? `${pct(G[2])} lower for women than for men` : `${pct(-G[2])} higher for women than for men`}${G[4] != null ? `, and women made up ${pct(G[4])} of its top-paid quarter` : ''}.`]); }
+  if (f.ofs) { const S = ofsSum(f.ofs); qa.push([`Is ${f.nm} registered with Ofsted?`, `Yes. ${f.nm} runs ${plural(f.ofs.length, 'Ofsted-registered setting')}${S.homes ? `, ${S.homes === f.ofs.length ? (S.homes === 1 ? 'a children\u2019s home' : 'all children\u2019s homes') : `${plural(S.homes, 'children\u2019s home')} among them`}` : ''}${S.places ? `, with ${plural(S.places, 'place')}` : ''}.${S.rates.length ? ` Latest judgements: ${S.rates.join(', ')}.` : ''}`]); }
+  if (f.hse) qa.push([`Has ${f.nm} had a Health and Safety Executive notice?`, `HSE\u2019s public register lists ${plural(f.hse.length, 'enforcement notice')} for ${f.nm} in the last five years, the latest a ${f.hse[0][1].toLowerCase()} notice issued on ${longD(f.hse[0][2])}. A notice requires a firm to put something right or stop an activity; it is not a conviction.`]);
   if (f.olic) { const L = f.olic, va = L.reduce((t, x) => t + x[3], 0); qa.push([`Does ${f.nm} have an operator licence?`, `Yes. ${f.nm} holds ${L.length === 1 ? `a ${(OLIC_TYPE[L[0][1]] || L[0][1]).toLowerCase()} operator licence (${L[0][0]})` : `${gb(L.length)} operator licences`}, authorised for ${plural(va, 'vehicle')}, according to the Traffic Commissioners’ register. ${L.every(x => x[2] === 'Valid') ? 'The register shows it as valid.' : `The register shows its status as ${[...new Set(L.map(x => x[2].toLowerCase()))].join(' and ')}.`}`]); }
   if (f.con) { const S = conSum(f.con); qa.push([`Has ${f.nm} won public sector contracts?`, `Yes. ${f.nm} has won ${plural(S.n, 'public sector contract')}${S.first !== '9999' ? ` since ${S.first.slice(0, 4)}` : ''}, published on Contracts Finder and Find a Tender${S.won ? `, worth ${money(S.won)} in contracts it won on its own` : ''}. ${S.buyers.length === 1 ? `Its buyer is ${S.buyers[0]}.` : `Its buyers include ${S.buyers.slice(0, 3).join(', ')}.`}${S.shared ? ` ${plural(S.shared, 'other award')} ${S.shared === 1 ? 'is' : 'are'} shared with other suppliers, such as a place on a framework.` : ''}`]); }
   if (f.emp != null) qa.push([`How many people work at ${f.nm}?`, `${f.nm} had an average of ${plural(f.emp, 'employee')} in the year to ${longD(f.empD)}, according to the accounts it filed at Companies House.`]);
@@ -1541,6 +1585,20 @@ const DATASETS = (() => {
       gaps:'Only larger companies have to report, so most ⟪firms⟫ have none of these.',
       limits:'Figures are as each company reported them. Named people and narrative answers are left out; each record links to the full report.',
       accWhy:'Taken as published by each service, matched on company number.', covWhy:`${pctHas(LIVE, f => f.big)}% of ⟪firms⟫ are large enough to report.`}; })()] : []),
+    ...(OFSM ? [(() => { const C = LIVE.filter(f => f.ofs), recs = C.reduce((t, f) => t + f.ofs.length, 0); return {s:'ofsted-register', h:'Ofsted registrations', short:'Ofsted', kind:'Reported', acc:3, cov:2, records:recs, unit:'registered settings', updated:d(OFSM.at), cadence:'Yearly; Ofsted publishes provider-level data each year, as at 31 March',
+      what:`Children\u2019s homes, fostering agencies, supported accommodation and other children\u2019s social care that each ⟪firm⟫ runs, registered with Ofsted in England: kind of provision, local authority, places and the latest inspection judgement.`,
+      source:[['Ofsted: children\u2019s social care in England, underlying provider-level data', 'https://www.gov.uk/government/collections/childrens-social-care-statistics']], licence:'Open Government Licence v3.0',
+      fields:[['Settings', 'Each registered setting: URN, kind of provision, local authority', 'Reported', pctHas(LIVE, f => f.ofs)], ['Places', 'Registered places', 'Reported', pctHas(C, f => f.ofs.some(x => x[3]))], ['Latest judgement', 'Overall experiences and progress of children at the latest full inspection', 'Reported', pctHas(C, f => f.ofs.some(x => x[5]))]],
+      gaps:'England only. Matched by the owning organisation\u2019s exact registered name, so owners named differently from their Companies House name aren\u2019t matched.',
+      limits:'Ofsted withholds the names and addresses of children\u2019s homes, and so do we. The data is as at 31 March each year.',
+      accWhy:'Taken as published by Ofsted, matched on exact registered name.', covWhy:`${pctHas(LIVE, f => f.ofs)}% of ⟪firms⟫ run an Ofsted-registered setting.`}; })()] : []),
+    ...(HSEM ? [(() => { const C = LIVE.filter(f => f.hse), recs = C.reduce((t, f) => t + f.hse.length, 0); return {s:'hse-notices', h:'HSE enforcement notices', short:'HSE', kind:'Reported', acc:2, cov:1, records:recs, unit:'notices', updated:d(HSEM.at), cadence:'Monthly; HSE keeps each notice on its register for five years',
+      what:`Improvement and prohibition notices the Health and Safety Executive has served on each ⟪firm⟫ in the last five years: the date, kind of notice, local authority and a link to the notice on HSE\u2019s register.`,
+      source:[['Health and Safety Executive: public register of enforcement notices', 'https://www.hse.gov.uk/enforce/find-an-improvement-or-prohibition-notice.htm']], licence:'Open Government Licence v3.0',
+      fields:[['Notice', 'Kind (improvement or prohibition), date and notice number', 'Reported', pctHas(LIVE, f => f.hse)], ['Local authority', 'Where the notice was served', 'Reported', pctHas(C, f => f.hse.some(x => x[3]))]],
+      gaps:'HSE\u2019s register gives no company number, so a notice is matched only when the recipient\u2019s name is exactly the firm\u2019s registered name, the firm had that name on the date, and no other firm shares it. Notices served on sole traders, or on a firm under another name, aren\u2019t matched. Notices served by local councils aren\u2019t on HSE\u2019s register.',
+      limits:'A notice is not a prosecution or a conviction, and may have been appealed or withdrawn. Notices leave the register after five years, and leave our pages with them.',
+      accWhy:'Matched by exact registered name with date checks, not by company number.', covWhy:`${pctHas(LIVE, f => f.hse)}% of ⟪firms⟫ have a notice on the register.`}; })()] : []),
     ...(CONT_ON ? [(() => { const C = LIVE.filter(f => f.con), recs = C.reduce((t, f) => t + f.con.length, 0), last = C.reduce((m, f) => f.con[0] && f.con[0][1] > m ? f.con[0][1] : m, ''); return {s:'public-contracts', h:'Public sector contracts', short:'Contracts', kind:'Reported', acc:3, cov:1, records:recs, unit:'contract awards', updated:d(last || ISO.slice(0, 10)), cadence:'Monthly, from the award notices published since the last run',
       what:`Public sector contracts each ⟪firm⟫ has won: the buyer, what the contract is for, when it was awarded and its value, from award notices published on Contracts Finder (since 2015) and Find a Tender (since 2021).`,
       source:[['Contracts Finder: OCDS search API', 'https://www.contractsfinder.service.gov.uk/apidocumentation'], ['Find a Tender: OCDS release packages', 'https://www.find-tender.service.gov.uk/apidocumentation']], licence:'Open Government Licence v3.0',

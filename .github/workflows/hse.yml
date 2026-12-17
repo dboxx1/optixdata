@@ -1,11 +1,9 @@
 name: HSE notices
 
-# Health and Safety Executive improvement and prohibition notices (tools/hse-pull.mjs): the whole public register,
-# read monthly, matched to firms only by exact registered name with date checks. The reading job runs on its own; only
-# the short commit job waits in the 'data' queue.
+# Health and Safety Executive improvement and prohibition notices (tools/hse-pull.mjs), matched to firms only by exact
+# registered name with date checks. Not scheduled: HSE's register refuses requests from GitHub's servers (HTTP 403,
+# 17 Dec 2026), so this stays off until HSE gives us access or a data extract. Run by hand to test.
 on:
-  schedule:
-    - cron: '29 4 11 * *'
   workflow_dispatch:
     inputs:
       dry:
