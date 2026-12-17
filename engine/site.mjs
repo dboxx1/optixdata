@@ -36,6 +36,8 @@ const INSD = fs.existsSync('data/insolvency.json') ? read('data/insolvency.json'
 // the Care Quality Commission's register (SocialCareData only, tools/cqc-pull.mjs): '~' holds the lists the records point into
 const CQCD = fs.existsSync('data/cqc.json') ? read('data/cqc.json') : {}, CQCM = CQCD['~'] || null;
 // public sector contracts won (tools/contracts-pull.mjs): {n: [[award id, date, buyer, title, value, src cf|ft, suppliers if shared]]}
+// operator licences (tools/olic-pull.mjs): {n: [[licence, type, status, vehicles, trailers, vehicles in use, trailers in use, continuation, area, [centre postcodes], transport managers]]}
+const OLICD = fs.existsSync('data/olic.json') ? read('data/olic.json') : {}, OLICM = OLICD['~'] || null;
 const CONTD = fs.existsSync('data/contracts.json') ? read('data/contracts.json') : {}, CONT_ON = Object.keys(CONTD).length > 0;
 const SNAPS = fs.existsSync('data/snapshots') ? fs.readdirSync('data/snapshots').filter(f => /^\d{4}-\d{2}\.json$/.test(f)).sort().map(f => read('data/snapshots/' + f)) : [];
 const NOW = new Date((SRC.companiesPulled || new Date().toISOString()).slice(0, 10) + 'T12:00:00Z');
@@ -147,7 +149,7 @@ const F = RAW.map(r => {
   const out = SHELL.test(r.name) ? 'shell' : NOT_LAW_BODY.test(r.name) ? 'not-firm' : r.why !== 'sic' && NOT_FIRM.test(r.name) ? 'not-firm' : (r.acc.cat || '').toUpperCase() === 'DORMANT' ? 'dormant' : '';
   const emp = [...fin].reverse().find(x => x.emp != null);
   const ofr = OFFD[r.n], offs = ofr ? ofr.o.map(([name, role, from, to]) => ({name:offName(name, role), role, from, to})) : [];
-  return {...r, con:CONTD[r.n] || null, nm, town, pc, nation, region: regionOf(nation, pc, town), own, exOwn, fin, web, fee, chg, emp: emp ? emp.emp : null, empD: emp ? emp.d : null, stmt, dirs:offs.filter(o => !o.to), exDirs:offs.filter(o => o.to).sort((a, z) => z.to.localeCompare(a.to)), exN:ofr ? (ofr.r ?? 0) : 0, offAt:ofr ? ofr.at : null, nDir:ofr ? offs.filter(o => !o.to && isBoard(o.role)).length : null, ins:INSD[r.n] && INSD[r.n].c.length ? INSD[r.n].c : null, cqc:CQCM && CQCD[r.n] && CQCD[r.n].l ? CQCD[r.n] : null, stKey: st, accL, accR, ck, sc: Object.values(ck).filter(Boolean).length, yrs: yrsSince(r.inc), out};
+  return {...r, con:CONTD[r.n] || null, olic:OLICD[r.n] || null, nm, town, pc, nation, region: regionOf(nation, pc, town), own, exOwn, fin, web, fee, chg, emp: emp ? emp.emp : null, empD: emp ? emp.d : null, stmt, dirs:offs.filter(o => !o.to), exDirs:offs.filter(o => o.to).sort((a, z) => z.to.localeCompare(a.to)), exN:ofr ? (ofr.r ?? 0) : 0, offAt:ofr ? ofr.at : null, nDir:ofr ? offs.filter(o => !o.to && isBoard(o.role)).length : null, ins:INSD[r.n] && INSD[r.n].c.length ? INSD[r.n].c : null, cqc:CQCM && CQCD[r.n] && CQCD[r.n].l ? CQCD[r.n] : null, stKey: st, accL, accR, ck, sc: Object.values(ck).filter(Boolean).length, yrs: yrsSince(r.inc), out};
 });
 // slugs: the firm's name, with the company number added where two names collide
 { const seen = {}; for (const f of F) { const s = slugify(f.nm) || f.n.toLowerCase(); seen[s] = (seen[s] || 0) + 1; }
@@ -186,8 +188,8 @@ const hasPage = f => PAGED.has(f);
 // says more than a register lookup: accounts figures we've read, plus its website, a second year of figures or a CQC
 // registration, plus its directors once those have been read. Thinner pages are still there for people (noindex,
 // follow), so a new domain's first crawl finds only substantial pages; firms join as their data fills in.
-// A register record counts like a website: CQC registration, or public sector contracts won.
-const thinFirm = f => f.stKey === 'ins' || f.sc < 3 || !f.fin.length || !(f.web || f.fin.length >= 2 || f.cqc || f.con) || (!!f.offAt && !f.dirs.length);
+// A register record counts like a website: CQC registration, an operator licence, or public sector contracts won.
+const thinFirm = f => f.stKey === 'ins' || f.sc < 3 || !f.fin.length || !(f.web || f.fin.length >= 2 || f.cqc || f.con || f.olic) || (!!f.offAt && !f.dirs.length);
 // a town page is offered to search engines once it lists at least TOWN_MIN firms with full pages
 const thinTown = t => TOWNS[t].filter(f => hasPage(f) && !thinFirm(f)).length < TOWN_MIN;
 const DYN = MODE === 'preview' || PAGED.size < LIVE.length + INSV.length; // some firms are drawn by the data-driven page
@@ -498,6 +500,24 @@ function cqcHtml(f) {
   ]) + (bands.length ? `<div class="chips"><span class="mute" style="font-size:13px;width:100%">Who its services are for</span>${bands.map(b => `<span class="chip">${esc(b)}</span>`).join('')}</div>` : '')
     + tbl(c.l.slice(0, 12)) + (c.l.length > 12 ? `<details class="pex"><summary>The other ${gb(c.l.length - 12)} services</summary>${tbl(c.l.slice(12))}</details>` : '')
     + `<p class="note">From the Care Quality Commission\u2019s register of care services in England, read ${esc(shortD(CQCM.at))} and matched by company number. Each rating is CQC\u2019s latest overall rating for that service. Contains CQC information licensed under the Open Government Licence v3.0. <a href="${cqcUrl(prov)}" rel="nofollow noopener">See it on CQC \u2197</a></p></section>`;
+}
+// Operator licence card: the Traffic Commissioners' register (Great Britain)
+const OLIC_TYPE = {'Standard National':'Standard national', 'Standard International':'Standard international', 'Restricted':'Restricted', 'Special Restricted':'Special restricted'};
+const olicKind = no => /^P/.test(no) ? 'Passenger (PSV)' : 'Goods vehicles';
+function olicHtml(f) {
+  const L = f.olic; if (!L || !L.length) return '';
+  const va = L.reduce((t, x) => t + x[3], 0), ta = L.reduce((t, x) => t + x[4], 0), vi = L.reduce((t, x) => t + x[5], 0), oc = new Set(L.flatMap(x => x[9])).size;
+  const st = x => x[2] === 'Valid' ? '<span class="rt rt-g">Valid</span>' : `<span class="rt rt-r">${esc(x[2])}</span>`;
+  const row = x => `<tr><td>${esc(x[0])}<small>${esc(olicKind(x[0]))} \u00B7 ${esc(x[8])}</small></td><td>${esc(OLIC_TYPE[x[1]] || x[1])}</td><td>${gb(x[3])}${x[5] !== x[3] ? `<small>${gb(x[5])} in use</small>` : ''}</td><td>${gb(x[4])}</td><td>${st(x)}${x[7] ? `<small>Continues ${esc(shortD(x[7]))}</small>` : ''}</td></tr>`;
+  return `<section class="card" id="licence"><header><h2 style="font-size:16px">${esc(f.nm)}\u2019s operator licence${L.length > 1 ? 's' : ''}</h2><span class="mute" style="font-size:13px">${plural(va, 'vehicle')} authorised</span></header>` + kv([
+    ['Licence', L.length === 1 ? `${esc(L[0][0])} <span class="mute">\u00B7 ${esc(OLIC_TYPE[L[0][1]] || L[0][1])}</span>` : `${gb(L.length)} licences`],
+    ['Status', L.every(x => x[2] === 'Valid') ? '<span class="rt rt-g">Valid</span>' : esc([...new Set(L.map(x => x[2]))].join(', '))],
+    ['Vehicles authorised', `${gb(va)}${vi !== va ? ` <span class="mute">\u00B7 ${gb(vi)} in use</span>` : ''}`],
+    ['Trailers authorised', ta ? gb(ta) : ''],
+    ['Operating centres', oc ? `${gb(oc)} <span class="mute">\u00B7 ${esc([...new Set(L.flatMap(x => x[9]))].slice(0, 4).join(', '))}${oc > 4 ? ' and more' : ''}</span>` : ''],
+    ['Transport manager', L.some(x => x[1].startsWith('Standard')) ? (L.some(x => x[10]) ? 'Named on the licence' : '<span class="mute">None named</span>') : ''],
+  ]) + (L.length > 1 ? `<div class="tblw"><table class="tbl lawt cqct"><thead><tr><th scope="col">Licence</th><th scope="col">Type</th><th scope="col">Vehicles</th><th scope="col">Trailers</th><th scope="col">Status</th></tr></thead><tbody>${L.map(row).join('')}</tbody></table></div>` : '')
+    + `<p class="note">From the Traffic Commissioners\u2019 register of goods and passenger vehicle operator licences in Great Britain, read ${esc(shortD(OLICM.at))} and matched by company number. A restricted licence lets a firm carry only its own goods; a standard licence lets it carry goods for others. Contains public sector information licensed under the Open Government Licence v3.0. <a href="https://www.vehicle-operator-licensing.service.gov.uk/search/find-lorry-bus-operators/" rel="nofollow noopener">Search the register \u2197</a></p></section>`;
 }
 // Public sector contracts card. A framework place or a shared lot names several suppliers and its value is for all
 // of them, so it's shown as shared and left out of the firm's total.
@@ -812,6 +832,7 @@ const dynData = f => strip({
   dirs:f.offAt ? f.dirs.map(o => [o.name, roleOf(o.role), o.from || '']) : null, ex:f.exDirs.slice(0, 10).map(o => [o.name, roleOf(o.role), o.from || '', o.to]), exN:f.exN, nDir:f.nDir, offAt:f.offAt,
   ins:f.ins ? f.ins.map(([k, ds]) => [insKind(k), ds.filter(([, d]) => d).sort((a, z) => a[1].localeCompare(z[1])).map(([t, d]) => [insDate(t), d])]) : null,
   cqcH:f.cqc ? cqcHtml(f) : null,
+  olicH:f.olic ? olicHtml(f) : null,
   conH:f.con ? conHtml(f) : null,
   fee:f.fee ? {at:f.fee.at, pages:f.fee.pages, p:Object.fromEntries(Object.keys(PK).filter(k => f.fee.p[k]).map(k => [k, [f.fee.p[k].lo, f.fee.p[k].hi, f.fee.p[k].pg, f.fee.p[k].b250]]))} : null,
 });
@@ -825,7 +846,7 @@ function dynFirmPage() {
 }
 
 // ---------- firm pages ----------
-const SECL = {score:'Checks', web:'Website', cqc:'CQC', contracts:'Contracts', money:'Accounts', company:'Company', charges:'Borrowing', owners:'Owners', directors:'Directors', insolvency:'Insolvency', history:'Timeline', regulator:'Hiring checks', faq:'Quick answers'};
+const SECL = {score:'Checks', web:'Website', cqc:'CQC', licence:'Licence', contracts:'Contracts', money:'Accounts', company:'Company', charges:'Borrowing', owners:'Owners', directors:'Directors', insolvency:'Insolvency', history:'Timeline', regulator:'Hiring checks', faq:'Quick answers'};
 const secnav = main => {
   const ids = [...main.matchAll(/<section class="card" id="([a-z]+)"/g)].map(m => m[1]).filter((v, i, a) => SECL[v] && a.indexOf(v) === i);
   return `<nav class="secnav" id="secnav" aria-label="On this page"><a href="#overview">Overview</a>${ids.map(id => `<a href="#${id}">${SECL[id]}</a>`).join('')}<a href="#related">Nearby</a></nav>`;
@@ -913,6 +934,7 @@ function firmPage(f) {
       + `<p class="note">${W.by === 'cqc' ? 'Given as the firm\u2019s website in the Care Quality Commission\u2019s register.' : W.by === 'number' ? `Found because the site shows company number ${esc(f.n)}.` : 'Found because the site shows the firm\u2019s name and registered office postcode.'} Facts read from the firm\u2019s own pages; services are the ones its menus and headings name, and an accreditation named on a site isn\u2019t proof of membership. <a href="${L('about/#crawler')}">How we read websites</a></p></section>`;
   }
   main += cqcHtml(f);
+  main += olicHtml(f);
   main += conHtml(f);
   // accounts figures: a small chart per figure over the years, then the table
   if (f.fin.length) {
@@ -987,6 +1009,7 @@ function firmPage(f) {
   if (f.inc) qa.push([`When was ${f.nm} set up?`, `${f.nm} was incorporated on ${longD(f.inc)}, ${ageTxt(f.inc)} ago, under company number ${f.n}.`]);
   if (W) qa.push([`What is ${f.nm}\u2019s website?`, `${f.nm}\u2019s website is ${W.host}. ${W.by === 'cqc' ? 'The Care Quality Commission\u2019s register gives it as the firm\u2019s website.' : `${NAME} confirmed it because the site shows the firm\u2019s ${W.by === 'number' ? `company number, ${f.n}` : 'registered office postcode and name'}.`}`]);
   if (f.cqc) { const {homes, rates} = cqcSum(f.cqc); qa.push([`Is ${f.nm} registered with the CQC?`, `Yes. ${f.nm} is registered with the Care Quality Commission as provider ${f.cqc.p[0]}, with ${plural(f.cqc.l.length, 'service')} in England${homes ? `, ${homes === f.cqc.l.length ? (homes === 1 ? 'a care home' : 'all care homes') : `${plural(homes, 'care home')} among them`}` : ''}.${rates.length ? ` Latest CQC ratings: ${andList(rates)}.` : ''}`]); }
+  if (f.olic) { const L = f.olic, va = L.reduce((t, x) => t + x[3], 0); qa.push([`Does ${f.nm} have an operator licence?`, `Yes. ${f.nm} holds ${L.length === 1 ? `a ${(OLIC_TYPE[L[0][1]] || L[0][1]).toLowerCase()} operator licence (${L[0][0]})` : `${gb(L.length)} operator licences`}, authorised for ${plural(va, 'vehicle')}, according to the Traffic Commissioners’ register. ${L.every(x => x[2] === 'Valid') ? 'The register shows it as valid.' : `The register shows its status as ${[...new Set(L.map(x => x[2].toLowerCase()))].join(' and ')}.`}`]); }
   if (f.con) { const S = conSum(f.con); qa.push([`Has ${f.nm} won public sector contracts?`, `Yes. ${f.nm} has won ${plural(S.n, 'public sector contract')}${S.first !== '9999' ? ` since ${S.first.slice(0, 4)}` : ''}, published on Contracts Finder and Find a Tender${S.won ? `, worth ${money(S.won)} in contracts it won on its own` : ''}. ${S.buyers.length === 1 ? `Its buyer is ${S.buyers[0]}.` : `Its buyers include ${S.buyers.slice(0, 3).join(', ')}.`}${S.shared ? ` ${plural(S.shared, 'other award')} ${S.shared === 1 ? 'is' : 'are'} shared with other suppliers, such as a place on a framework.` : ''}`]); }
   if (f.emp != null) qa.push([`How many people work at ${f.nm}?`, `${f.nm} had an average of ${plural(f.emp, 'employee')} in the year to ${longD(f.empD)}, according to the accounts it filed at Companies House.`]);
   if (W && W.areas && W.areas.length) qa.push([`⟪qaServices⟫ ${f.nm} do?`, `${f.nm}\u2019s website names ${andList(W.areas.map(a => (AREA[a] || a).toLowerCase()))}.`]);
@@ -1479,6 +1502,13 @@ const DATASETS = (() => {
       gaps:'England only: Wales, Scotland and Northern Ireland have their own regulators. Children\u2019s homes in England are registered with Ofsted, not CQC. Providers that didn\u2019t give CQC a company number aren\u2019t matched.',
       limits:'Ratings are CQC\u2019s latest published rating, which can be several years old. Registered managers and other named people are left out.',
       accWhy:'Taken as published by CQC, matched on company number.', covWhy:`${pctHas(LIVE, f => f.cqc)}% of ⟪firms⟫ are registered with CQC.`}; })()] : []),
+    ...(OLICM ? [(() => { const C = LIVE.filter(f => f.olic), recs = C.reduce((t, f) => t + f.olic.length, 0); return {s:'operator-licences', h:'Operator licences', short:'Licences', kind:'Reported', acc:3, cov:2, records:recs, unit:'licences', updated:d(OLICM.at), cadence:'Weekly; the register is republished every Sunday',
+      what:`Each ⟪firm⟫ holding a goods or passenger vehicle operator licence in Great Britain, matched by company number: licence number and type, status, vehicles and trailers authorised and in use, continuation date, traffic area and operating centre postcodes.`,
+      source:[['Traffic Commissioners: goods and public service vehicle operator licence records', 'https://www.data.gov.uk/dataset/traffic-commissioners-goods-and-public-service-vehicle-operator-licence-records']], licence:'Open Government Licence v3.0',
+      fields:[['Licence', 'Number, type (standard or restricted) and status', 'Reported', pctHas(LIVE, f => f.olic)], ['Vehicles and trailers', 'How many the licence authorises, and how many are in use', 'Reported', pctHas(C, f => f.olic.some(x => x[3]))], ['Operating centres', 'Postcodes of the sites the vehicles are kept at', 'Reported', pctHas(C, f => f.olic.some(x => x[9].length))]],
+      gaps:'Great Britain only: Northern Ireland keeps its own register. Licences that give no company number are matched only by exact registered name and postcode.',
+      limits:'The register shows what a licence authorises, not how many vehicles a firm runs on a given day. Transport managers, directors and partners are named people and are left out.',
+      accWhy:'Taken as published by the Traffic Commissioners, matched on company number.', covWhy:`${pctHas(LIVE, f => f.olic)}% of ⟪firms⟫ hold an operator licence.`}; })()] : []),
     ...(CONT_ON ? [(() => { const C = LIVE.filter(f => f.con), recs = C.reduce((t, f) => t + f.con.length, 0), last = C.reduce((m, f) => f.con[0] && f.con[0][1] > m ? f.con[0][1] : m, ''); return {s:'public-contracts', h:'Public sector contracts', short:'Contracts', kind:'Reported', acc:3, cov:1, records:recs, unit:'contract awards', updated:d(last || ISO.slice(0, 10)), cadence:'Monthly, from the award notices published since the last run',
       what:`Public sector contracts each ⟪firm⟫ has won: the buyer, what the contract is for, when it was awarded and its value, from award notices published on Contracts Finder (since 2015) and Find a Tender (since 2021).`,
       source:[['Contracts Finder: OCDS search API', 'https://www.contractsfinder.service.gov.uk/apidocumentation'], ['Find a Tender: OCDS release packages', 'https://www.find-tender.service.gov.uk/apidocumentation']], licence:'Open Government Licence v3.0',

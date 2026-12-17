@@ -1,0 +1,44 @@
+name: Operator licences
+
+# Goods and passenger vehicle operator licences from the Traffic Commissioners' register (tools/olic-pull.mjs).
+# The register is republished every Sunday as one CSV per traffic area; this reads it on Monday mornings.
+on:
+  schedule:
+    - cron: '23 6 * * 1'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: data
+  cancel-in-progress: false
+
+jobs:
+  olic:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+        with: {ref: main}
+      - uses: actions/setup-node@v4
+        with: {node-version: 22}
+      - name: Download the register (one file per traffic area)
+        run: |
+          mkdir -p olic
+          base='https://content.mgmt.dvsacloud.uk/olcs.app.prod.dvsa.aws/data-gov-uk-export/OLBSLicenceReport_'
+          for a in 'East of England' 'London and the South East of England' 'North East of England' 'North West of England' 'Scotland' 'Wales' 'West Midlands' 'West of England'; do
+            f="olic/${a// /_}.csv"
+            curl -fsSL --retry 4 --retry-delay 15 -A 'HaulageDataBot/1.0 (+https://haulagedata.uk/about/#crawler)' -o "$f" "${base}${a// /%20}.csv"
+            echo "$a: $(wc -l < "$f") lines"
+          done
+      - name: Match licences to firms
+        run: node tools/olic-pull.mjs --csv-dir olic
+      - name: Commit
+        run: |
+          git config user.name "OptixData bot"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add sites/*/data/olic.json
+          if git diff --cached --quiet; then echo "No changes"; exit 0; fi
+          git commit -m "Data: operator licences $(date -u +%F)"
+          for i in 1 2 3 4 5; do git pull --rebase origin main && git push && exit 0; sleep 15; done; exit 1
