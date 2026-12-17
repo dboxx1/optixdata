@@ -8,6 +8,9 @@ on:
       max:
         description: Large firms' accounts to read
         default: '160'
+      firms:
+        description: Only these company numbers, comma-separated
+        default: ''
 
 jobs:
   probe:
@@ -23,6 +26,7 @@ jobs:
           UA='OptixDataBot/1.0 (+https://optixapi.com)'
           B=https://environment.data.gov.uk/public-register
           curl -sSL -A "$UA" "$B/view/api-reference" | sed -e 's/<[^>]*>/ /g' | tr -s ' \n' | grep -i -A3 -B3 "enforcement" | head -80 || true
+          curl -sSL -A "$UA" -o ea.csv "$B/enforcement-action/registration.csv?_limit=100000" && wc -l ea.csv && tail -2 ea.csv && cut -d, -f1 ea.csv | sort -n | tail -1
           for u in "$B/enforcement-action/registration.json?_limit=2" "$B/api/search.json?registerId=enforcement-action&_limit=2" \
                    "$B/enforcement-action/registration.csv?_limit=3" "$B/enforcement-action.json?_limit=2" "$B/api/enforcement-action.json?_limit=2"; do
             echo "=== $u"; curl -sSL -A "$UA" -w '\nHTTP %{http_code}\n' "$u" | head -c 3000; echo
@@ -30,4 +34,4 @@ jobs:
       - name: Accounts tags
         env:
           CH_API_KEY_PROBE: ${{ secrets.CH_API_KEY_WASTE || secrets.CH_API_KEY }}
-        run: node tools/probe-accounts.mjs --max "${{ inputs.max || '160' }}"
+        run: node tools/probe-accounts.mjs --max "${{ inputs.max || '160' }}" ${{ inputs.firms && format('--firms {0}', inputs.firms) || '' }}

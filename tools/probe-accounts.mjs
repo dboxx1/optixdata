@@ -23,11 +23,12 @@ for (const S of await sites([])) {
   for (const n of Object.keys(big)) pick.set(n, Infinity);
   for (const [n, ys] of Object.entries(acc)) { const t = Math.max(0, ...Object.values(ys).map(r => r.turn || 0)); if (t > 20e6 && !pick.has(n)) pick.set(n, t); }
 }
-const firms = [...pick.keys()].sort(() => Math.random() - .5).slice(0, MAX);
+const only = args.indexOf('--firms') >= 0 ? args[args.indexOf('--firms') + 1].split(',') : null;
+const firms = only || [...pick.keys()].sort(() => Math.random() - .5).slice(0, MAX);
 log(firms.length, 'firms to read of', pick.size);
 
 const seen = new Map(); // concept -> {n, units:Set, dims:Set, sample}
-let read = 0, pdf = 0, withSecr = 0;
+let read = 0, pdf = 0, withSecr = 0, textSecr = 0;
 const SECR = /emission|greenhouse|energy|scope\s?[123]|intensity|carbon|co2|kwh|tonne/i;
 for (const n of firms) {
   try {
@@ -58,8 +59,11 @@ for (const n of firms) {
       seen.set(k, e);
     }
     if (secr) withSecr++;
+    const plain = html.replace(/<script[\s\S]*?<\/script>|<style[\s\S]*?<\/style>/gi, ' ').replace(/<[^>]+>/g, ' ').replace(/&nbsp;|&#160;/g, ' ').replace(/\s+/g, ' ');
+    const at = plain.search(/streamlined energy|energy and carbon|greenhouse gas emissions|tCO2e|tCO₂e/i);
+    if (at >= 0) { textSecr++; if (textSecr <= 25) console.log('TEXT', n, plain.slice(Math.max(0, at - 100), at + 1400)); }
   } catch (e) { log(n, String(e).slice(0, 100)); }
 }
-console.log(`read ${read} iXBRL accounts, ${pdf} PDF or paper, ${withSecr} with energy or carbon tags`);
+console.log(`read ${read} iXBRL accounts, ${pdf} PDF or paper, ${withSecr} with energy or carbon tags, ${textSecr} with an energy and carbon section in the text`);
 for (const [k, e] of [...seen].sort((a, z) => (z[0].startsWith('SECR') - a[0].startsWith('SECR')) || z[1].n - a[1].n))
-  if (k.startsWith('SECR') || e.n >= 3) console.log(String(e.n).padStart(4), k, '|', [...e.units].join(','), '|', [...e.dims].slice(0, 4).join(' ; '), '|', e.sample);
+  if (k.startsWith('SECR') || e.n >= (only ? 1 : 3)) console.log(String(e.n).padStart(4), k, '|', [...e.units].join(','), '|', [...e.dims].slice(0, only ? 12 : 4).join(' ; '), '|', e.sample);
