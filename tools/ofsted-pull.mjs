@@ -10,7 +10,7 @@
 // registration date, latest overall effectiveness and its date. Children's homes' addresses are never published (Ofsted
 // withholds them to keep children safe), and nothing here adds them.
 //
-// Writes sites/care/data/ofsted.json: {n: [[urn, kind, local authority, places, registered, rating, rated, setting name]], '~': {at, file}}
+// Writes sites/care/data/ofsted.json: {n: [[urn, kind, local authority, places, registered, rating, rated, setting name or '']], '~': {at, file}}
 //
 //   node tools/ofsted-pull.mjs --site care --csv-dir ofsted            match and save
 //   node tools/ofsted-pull.mjs --site care --csv-dir ofsted --probe    print each sheet's header and first rows
@@ -54,16 +54,17 @@ if (PROBE) {
 }
 
 // the provider-level sheet: has a URN column and a provider type column, with the most rows
-const cand = sheets.filter(s => s.h >= 0 && s.rows[s.h].some(c => /provider type/i.test(c))).sort((a, z) => z.rows.length - a.rows.length);
+const cand = sheets.filter(s => s.h >= 0 && s.rows[s.h].some(c => /provi(der|sion) type/i.test(c)) && s.rows[s.h].some(c => /latest full inspection date|overall/i.test(c)))
+  .sort((a, z) => (/provider_level_at/i.test(z.f) - /provider_level_at/i.test(a.f)) || z.rows.length - a.rows.length);
 if (!cand.length) throw new Error('no provider-level sheet (URN + provider type) found');
 const S = cand[0], H = S.rows[S.h].map(c => c.trim());
 const col = (...res) => { for (const re of res) { const i = H.findIndex(h => re.test(h)); if (i >= 0) return i; } return -1; };
 const C = {
   urn: col(/^urn$/i, /unique reference number/i),
-  type: col(/^provider type$/i, /provider type/i),
+  type: col(/^provision type$/i, /^provider type$/i, /provi(der|sion) type/i),
   sub: col(/provider subtype/i, /sub.?type/i),
   sector: col(/^sector$/i, /sector/i),
-  name: col(/^setting name$/i, /setting name/i, /provider name/i),
+  name: col(/^name$/i, /^setting name$/i, /setting name/i, /provider name/i),
   la: col(/^local authority$/i, /local authority/i),
   places: col(/number of registered places/i, /registered places/i, /^places$/i, /places/i),
   reg: col(/registration date/i, /date registered/i),
@@ -99,7 +100,8 @@ for (const r of S.rows.slice(S.h + 1)) {
   if (!n) continue;
   hit++;
   const kind = [get(r, 'type'), get(r, 'sub')].filter(Boolean).join(': ');
-  (out[n] ||= []).push([urn, kind, get(r, 'la'), +get(r, 'places') || 0, date(get(r, 'reg')), RATE(get(r, 'rating')), date(get(r, 'rated')), get(r, 'name').slice(0, 100)]);
+  const nm = get(r, 'name'); // children's homes' names and addresses are withheld (REDACTED) by Ofsted
+  (out[n] ||= []).push([urn, kind, get(r, 'la'), +get(r, 'places') || 0, date(get(r, 'reg')), RATE(get(r, 'rating')), date(get(r, 'rated')), /redacted/i.test(nm) ? '' : nm.slice(0, 100)]);
 }
 log(`${rows} registered settings, ${hit} matched to ${Object.keys(out).length} firms`);
 writeMap(path.join(site.data, 'ofsted.json'), {...out, '~': {at: new Date().toISOString().slice(0, 10), file: opt('--source') || ''}});
