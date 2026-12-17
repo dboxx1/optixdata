@@ -105,7 +105,10 @@ jobs:
       group: data
       cancel-in-progress: false
     steps:
+      # the latest main, not the commit the run started from: other data commits land during a 5-hour round
       - uses: actions/checkout@v4
+        with:
+          ref: main
       - uses: actions/setup-node@v4
         with:
           node-version: 22
