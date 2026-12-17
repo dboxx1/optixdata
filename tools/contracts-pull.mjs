@@ -62,10 +62,32 @@ async function getJson(url) {
       return await r.json();
     } catch (e) { if (i === 5) throw e; await sleep(2000 * 2 ** i); }
   }
+  throw new Error(`gave up after repeated errors: ${url}`);
 }
 const months = (from, to) => { const out = []; let [y, m] = from.split('-').map(Number); const [ty, tm] = to.split('-').map(Number);
   while (y < ty || (y === ty && m <= tm)) { out.push(`${y}-${String(m).padStart(2, '0')}`); m++; if (m > 12) { m = 1; y++; } } return out; };
 const nextMonth = ym => { let [y, m] = ym.split('-').map(Number); m++; if (m > 12) { m = 1; y++; } return `${y}-${String(m).padStart(2, '0')}-01`; };
+const addDays = (d, n) => new Date(Date.parse(d + 'T00:00:00Z') + n * 864e5).toISOString().slice(0, 10);
+const days = (a, b) => Math.round((Date.parse(b) - Date.parse(a)) / 864e5);
+// Contracts Finder returns at most 1,200 releases for one search (newest first), so a window that comes back that
+// full is read again in two halves, down to single days.
+const CAP = 1100;
+async function readWindow(src, from, to) {
+  let url = SRC[src].url(from, to), pages = 0, rels = 0;
+  const got = [];
+  while (url) {
+    const j = await getJson(url); pages++;
+    got.push(...(j.releases || [])); rels += (j.releases || []).length;
+    url = j.links && j.links.next && (j.releases || []).length ? j.links.next : null;
+    await sleep(250);
+  }
+  if (rels >= CAP && days(from, to) > 1) {
+    const mid = addDays(from, Math.floor(days(from, to) / 2));
+    return (await readWindow(src, from, mid)) + (await readWindow(src, mid, to));
+  }
+  for (const rel of got) take(rel, src);
+  return pages;
+}
 
 // a supplier's company number, from whichever field the notice put it in
 function supplierNo(p) {
@@ -113,13 +135,8 @@ for (const [src, S] of Object.entries(SRC)) {
   const from = opt('--from') || (state[src] ? state[src].slice(0, 7) : S.start), to = opt('--to') || nowYm;
   for (const ym of months(from, to)) {
     if (Date.now() > UNTIL) { stopped = true; break; }
-    let url = S.url(ym + '-01', nextMonth(ym)), pages = 0;
-    while (url) {
-      const j = await getJson(url); pages++;
-      for (const rel of j.releases || []) take(rel, src);
-      url = j.links && j.links.next && (j.releases || []).length ? j.links.next : null;
-      await sleep(250);
-    }
+    let pages = 0;
+    for (let d = ym + '-01', end = nextMonth(ym); d < end; d = addDays(d, 7)) { const e = addDays(d, 7) < end ? addDays(d, 7) : end; pages += await readWindow(src, d, e); }
     log(`${src} ${ym}: ${pages} pages, ${seen} awards read, ${kept} matched so far`);
     if (!DRY && ym < nowYm) state[src] = ym; // a finished month; the current one is read again next time
   }
