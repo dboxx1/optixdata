@@ -6,6 +6,7 @@
 // must show on its website. No search engines, no social networks, no third-party directories.
 // A website a regulator's register gives for the firm (data/web-seeds.json, src 'cqc': the CQC register, matched by
 // company number) is tried first and counts without that check: the regulator already ties it to the company.
+// Possible sites from a web search (src 'search', tools/web-search.mjs) are tried next and must pass the check.
 //
 // What it reads, from the firm's own pages only: website address, logo and icon links, links to the firm's
 // social accounts, its main phone number, the accreditations it names (the site's own list),
@@ -222,21 +223,24 @@ async function tryDomain(d, f, trust) {
   if (!ok) return null;
   return {url: new URL(home.url).origin + '/', host: host.replace(/^www\./, ''), via: d, by: ok, ...read(pages, home.url), at: TODAY};
 }
+const seedKey = s => s ? s.url || (s.urls || []).join(' ') : '';
 export async function crawl(f, known, seed) {
   const deadline = Date.now() + 75000;
   if (known && known.url) {
     const d = known.host || new URL(known.url).hostname.replace(/^www\./, '');
     const r = await tryDomain(d, f, known.by === 'cqc' && seed && seed.src === 'cqc' && new URL(seed.url).hostname.replace(/^www\./, '') === d ? 'cqc' : null); if (r) return r;
   }
-  if (seed && seed.url && !(known && known.url)) {
-    const r = await tryDomain(new URL(seed.url).hostname.replace(/^www\./, ''), f, seed.src === 'cqc' ? 'cqc' : null); if (r) return r;
+  // seeds: a register's website (trusted), or a search's possible sites (each must pass the usual check)
+  if (seed && !(known && known.url)) for (const u of (seed.urls || [seed.url]).filter(Boolean).slice(0, 4)) {
+    if (Date.now() > deadline) break;
+    const r = await tryDomain(new URL(u).hostname.replace(/^www\./, ''), f, seed.src === 'cqc' ? 'cqc' : null); if (r) return r;
   }
   const cands = candidates(f.name); let tried = 0;
   for (let i = 0; i < cands.length && tried < 6 && Date.now() < deadline; i += 4) {
     const live = (await Promise.all(cands.slice(i, i + 4).map(async d => (await resolves(d)) ? d : null))).filter(Boolean);
     for (const d of live) { if (tried >= 6 || Date.now() > deadline) break; tried++; const r = await tryDomain(d, f); if (r) return r; }
   }
-  return {miss: TODAY, tried, ...(seed && seed.url && !(known && known.url) ? {seed: seed.url} : {})};
+  return {miss: TODAY, tried, ...(seedKey(seed) && !(known && known.url) ? {seed: seedKey(seed)} : {})};
 }
 
 // ---------- runs ----------
@@ -255,7 +259,7 @@ else if (opt('--firm')) {
   const shard = +opt('--shard'), of = +opt('--of'), dir = opt('--out') || 'part', web = loadWeb(), seeds = loadSeeds();
   const recheck = +(process.env.RECHECK_DAYS || 28);
   // SEEDS_ONLY: just the firms with a register website not tried yet (a quick run after a register import)
-  const newSeed = f => { const w = web[f.n], s = seeds[f.n]; return s && s.url && !(w && w.url) && !(w && w.seed === s.url); };
+  const newSeed = f => { const w = web[f.n], k = seedKey(seeds[f.n]); return k && !(w && w.url) && !(w && w.seed === k); };
   const todo = firmsAll().filter((f, i) => i % of === shard).filter(f => { if (process.env.SEEDS_ONLY) return newSeed(f); const w = web[f.n]; return !w || w.url || !w.miss || newSeed(f) || (Date.parse(TODAY) - Date.parse(w.miss)) / 864e5 >= recheck; });
   if (+process.env.LIMIT) todo.splice(+process.env.LIMIT);
   log('shard', shard, 'of', of + ':', todo.length, 'firms');

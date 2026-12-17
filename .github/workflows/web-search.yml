@@ -1,0 +1,86 @@
+name: Website search
+
+# By hand: searches Google (Serper API, key in the SERPER_API_KEY secret) for established firms with no website found
+# yet, keeps the possible sites as seeds (tools/web-search.mjs), then crawls just those firms so each site is only
+# accepted when it shows the firm's company number, or its registered postcode and name. A credit per firm searched.
+on:
+  workflow_dispatch:
+    inputs:
+      sites:
+        description: Sites, comma-separated (blank for all)
+        default: ''
+      per_site:
+        description: Firms to search per site
+        default: '250'
+      commit:
+        description: Save the results
+        type: boolean
+        default: true
+
+permissions:
+  contents: write
+
+jobs:
+  search:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: {node-version: 22}
+      - name: Search
+        env:
+          SERPER_API_KEY: ${{ secrets.SERPER_API_KEY }}
+        run: |
+          pick="${{ inputs.sites }}"
+          [ -n "$pick" ] || pick=$(ls sites | while read d; do [ -f "sites/$d/data/firms.json" ] && echo "$d"; done | paste -sd, -)
+          for s in $(echo "$pick" | tr ',' ' '); do
+            node tools/web-search.mjs --site "$s" --max "${{ inputs.per_site }}" || { echo "::warning::search stopped at $s"; break; }
+          done
+      - name: Crawl the possible sites
+        run: |
+          pick="${{ inputs.sites }}"
+          [ -n "$pick" ] || pick=$(ls sites | while read d; do [ -f "sites/$d/data/firms.json" ] && echo "$d"; done | paste -sd, -)
+          for s in $(echo "$pick" | tr ',' ' '); do
+            SEEDS_ONLY=1 CONCURRENCY=40 node tools/web-crawl.mjs --site "$s" --shard 0 --of 1 --out "part/$s" || echo "::warning::crawl failed for $s"
+          done
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: web-search
+          path: |
+            part/
+            sites/*/data/web-search.json
+            sites/*/data/web-seeds.json
+          retention-days: 7
+  commit:
+    needs: search
+    if: always() && inputs.commit && needs.search.result != 'cancelled'
+    runs-on: ubuntu-latest
+    concurrency:
+      group: data
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: {node-version: 22}
+      - uses: actions/download-artifact@v4
+        with: {name: web-search, path: got}
+      - name: Merge
+        run: |
+          ls -R got | head -50
+          for d in got/sites/*/; do s=$(basename "$d"); cp "$d/data/web-search.json" "$d/data/web-seeds.json" "sites/$s/data/" 2>/dev/null || true; done
+          for d in got/part/*/; do s=$(basename "$d"); node tools/web-crawl.mjs --site "$s" --merge "$d" || echo "merge failed for $s"; done
+      - name: Read new logos
+        run: |
+          npm i --no-save --no-audit --no-fund sharp
+          for f in sites/*/data/web.json; do WEB_FILE="$f" node tools/logo-tone.mjs || echo "logos failed for $f"; done
+      - name: Commit
+        run: |
+          git config user.name "OptixData bot"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add sites/*/data
+          if git diff --cached --quiet; then echo "No changes"; exit 0; fi
+          git commit -m "Data: websites found by search $(date -u +%F)"
+          git pull --rebase origin main
+          git push

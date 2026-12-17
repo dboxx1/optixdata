@@ -80,7 +80,8 @@ const web = s => {
   if (!/^https?:\/\//i.test(s)) s = 'https://' + s.replace(/^\/+/, '');
   try { const u = new URL(s); const h = u.hostname.toLowerCase().replace(/^www\./, ''); if (!/\.[a-z]{2,}$/.test(h) || NOT_OWN.test(h)) return ''; return u.origin.replace(/^http:/, 'https:').toLowerCase() + '/'; } catch { return ''; }
 };
-const date = s => { const m = s.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/); if (m) return `${m[3]}-${m[2].padStart(2, '0')}-${m[1].padStart(2, '0')}`; return /^\d{4}-\d{2}-\d{2}/.test(s) ? s.slice(0, 10) : ''; };
+// LibreOffice writes dates month first (its en-US default); a first part over 12 means the register was day first
+const date = s => { const m = s.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/); if (m) { const [mo, d] = +m[1] > 12 ? [m[2], m[1]] : [m[1], m[2]]; return `${m[3]}-${mo.padStart(2, '0')}-${d.padStart(2, '0')}`; } return /^\d{4}-\d{2}-\d{2}/.test(s) ? s.slice(0, 10) : ''; };
 const RATE = {'outstanding': 'o', 'good': 'g', 'requires improvement': 'r', 'inadequate': 'i'};
 const town = s => s.replace(/\s+/g, ' ').trim().toLowerCase().replace(/\b[a-z]/g, c => c.toUpperCase());
 
