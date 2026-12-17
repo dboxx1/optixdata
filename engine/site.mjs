@@ -180,6 +180,13 @@ const pickPaged = () => {
 };
 const PAGED = new Set(pickPaged());
 const hasPage = f => PAGED.has(f);
+// Thin pages stay out of search engines. A firm page is offered to them (indexed and in the sitemap) only when it
+// says more than a register lookup: accounts figures we've read, plus its website, a second year of figures or a CQC
+// registration, plus its directors once those have been read. Thinner pages are still there for people (noindex,
+// follow), so a new domain's first crawl finds only substantial pages; firms join as their data fills in.
+const thinFirm = f => f.stKey === 'ins' || f.sc < 3 || !f.fin.length || !(f.web || f.fin.length >= 2 || f.cqc) || (!!f.offAt && !f.dirs.length);
+// a town page is offered to search engines once it lists at least TOWN_MIN firms with full pages
+const thinTown = t => TOWNS[t].filter(f => hasPage(f) && !thinFirm(f)).length < TOWN_MIN;
 const DYN = MODE === 'preview' || PAGED.size < LIVE.length + INSV.length; // some firms are drawn by the data-driven page
 // towns: by registered office post town; spelling variants (Stoke-on-Trent, Stoke on Trent) share the commonest spelling
 { const key = t => t.toLowerCase().replace(/[-\s]+/g, ' '), by = {};
@@ -988,7 +995,7 @@ function firmPage(f) {
   const t = `${f.nm}: owners, company details and checks`;
   const p1 = `${f.nm} is ${isLLP(f) ? 'an LLP' : 'a ⟪firm⟫'}${f.town ? ' in ' + f.town : ''}${f.inc ? `, set up in ${monYr(f.inc)}` : ''}.`;
   const d = [`Owners, filings, company number ${f.n} and ${f.sc}/6 ${NAME} checks.`, `Owners, filings and ${f.sc}/6 checks.`, 'Owners and checks.'].map(x => p1 + ' ' + x).find(x => x.length <= 158) || p1;
-  const thin = f.stKey === 'ins' || f.sc < 3;
+  const thin = thinFirm(f);
   return page({dash:true, side:['On this page', acc('list', 'On this page', `<div class="slist">${secnav(main)}</div>`)], p:firmPath(f), depth, title:t, desc:d, active:'dir', body, scripts:SECNAV_JS + COPY_JS + (f.fin.length ? `<script src="${L('assets/home.js')}"></script>` : ''), robots:thin ? 'noindex,follow' : '', ld:[org, faqLD], main:canon + '#org',
     crumbs:[['Directory', 'directory/'], ...(f.town && TOWN_PAGED.has(f.town) ? [[`⟪Pros⟫ in ${f.town}`, townPath(f.town)]] : []), [f.nm]]});
 }
@@ -1020,7 +1027,7 @@ ${others.length ? `<section class="card"><header><h2 style="font-size:16px">Othe
 </div></div></div></main>`;
   const faqLD = {'@context':'https://schema.org', '@type':'FAQPage', mainEntity:qa.map(([q, a]) => ({'@type':'Question', name:q, acceptedAnswer:{'@type':'Answer', text:a}}))};
   const listLD = {'@context':'https://schema.org', '@type':'CollectionPage', mainEntity:{'@type':'ItemList', name:`⟪Firms⟫ in ${t}`, numberOfItems:list.length, itemListElement:list.filter(hasPage).slice(0, 50).map((f, i) => ({'@type':'ListItem', position:i + 1, url:SITE + '/' + firmPath(f), name:f.nm}))}};
-  return page({dash:true, side:SIDE_TOWN(L, townPath(t)), p:townPath(t), depth, title:`⟪Pros⟫ in ${t}: ${gb(list.length)} ⟪firms⟫ checked`, desc:`${gb(list.length)} ⟪firms⟫ in ${t} from Companies House, biggest first, with owners, filings and six checks for each. ${gb(all6)} pass all six.`.slice(0, 158), active:'towns', body, ld:[listLD, faqLD], crumbs:[['By town', '⟪townslug⟫/'], [`⟪Pros⟫ in ${t}`]]});
+  return page({dash:true, side:SIDE_TOWN(L, townPath(t)), p:townPath(t), depth, robots:thinTown(t) ? 'noindex,follow' : '', title:`⟪Pros⟫ in ${t}: ${gb(list.length)} ⟪firms⟫ checked`, desc:`${gb(list.length)} ⟪firms⟫ in ${t} from Companies House, biggest first, with owners, filings and six checks for each. ${gb(all6)} pass all six.`.slice(0, 158), active:'towns', body, ld:[listLD, faqLD], crumbs:[['By town', '⟪townslug⟫/'], [`⟪Pros⟫ in ${t}`]]});
 }
 function townsIndex() {
   const depth = 1, L = linker(depth);
@@ -1672,7 +1679,7 @@ for (const t of TOWN_PAGED) put(townPath(t) + 'index.html', townPage(t));
   await fxPool(firms); }
 if (MODE === 'prod') {
   for (const f of F) if (hasPage(f) && hasBadge(f)) { const a = {brand:f.nm, sc:f.sc, min:BADGE_MIN, month:BADGE_MONTH}; put('badge/' + f.slug + '.svg', badgeBar(a)); put('badge/' + f.slug + '-seal.svg', badgeSeal(a)); }
-  const urls = ['', 'directory/', 'insights/', ...(CFG.calc ? ['calculator/'] : []), 'regions/', ...REG_ON.map(regPath), 'rankings/', 'consolidation/', 'borrowing/', ...EDITIONS.map(idxPath), 'api/', 'explorer/', 'data/', ...DATASETS.map(x => dataPath(x.s)), '⟪townslug⟫/', 'changes/', 'about/', ...[...TOWN_PAGED].map(townPath), ...RANKED.filter(f => hasPage(f) && f.stKey !== 'ins' && f.sc >= 3).map(firmPath), ...INSV.filter(hasPage).map(firmPath)];
+  const urls = ['', 'directory/', 'insights/', ...(CFG.calc ? ['calculator/'] : []), 'regions/', ...REG_ON.map(regPath), 'rankings/', 'consolidation/', 'borrowing/', ...EDITIONS.map(idxPath), 'api/', 'explorer/', 'data/', ...DATASETS.map(x => dataPath(x.s)), '⟪townslug⟫/', 'changes/', 'about/', ...[...TOWN_PAGED].filter(t => !thinTown(t)).map(townPath), ...RANKED.filter(f => hasPage(f) && !thinFirm(f)).map(firmPath)];
   put('sitemap.xml', `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${urls.map(u => `<url><loc>${SITE}/${u}</loc><lastmod>${ISO}</lastmod></url>`).join('\n')}\n</urlset>\n`);
   put('robots.txt', NOINDEX ? 'User-agent: *\nDisallow: /\n' : `User-agent: *\nAllow: /\n\nSitemap: ${SITE}/sitemap.xml\n`);
   put('404.html', page({p:'404.html', depth:0, title:'Page not found', desc:'This page does not exist.', active:'', robots:'noindex', site:true, body:`<section class="gh"><div class="wrap"><h1>Page not found</h1><p class="lede">Try the <a href="/directory/">directory</a> or <a href="/⟪townslug⟫/">⟪pros⟫ by town</a>.</p></div></section>`}));
