@@ -38,6 +38,8 @@ const CQCD = fs.existsSync('data/cqc.json') ? read('data/cqc.json') : {}, CQCM =
 // public sector contracts won (tools/contracts-pull.mjs): {n: [[award id, date, buyer, title, value, src cf|ft, suppliers if shared]]}
 // operator licences (tools/olic-pull.mjs): {n: [[licence, type, status, vehicles, trailers, vehicles in use, trailers in use, continuation, area, [centre postcodes], transport managers]]}
 const OLICD = fs.existsSync('data/olic.json') ? read('data/olic.json') : {}, OLICM = OLICD['~'] || null;
+// what larger firms publish (tools/bigfirm-pull.mjs): payment practices, gender pay gap, modern slavery statement
+const BIGD = fs.existsSync('data/bigfirm.json') ? read('data/bigfirm.json') : {}, BIGM = BIGD['~'] || null;
 const CONTD = fs.existsSync('data/contracts.json') ? read('data/contracts.json') : {}, CONT_ON = Object.keys(CONTD).length > 0;
 const SNAPS = fs.existsSync('data/snapshots') ? fs.readdirSync('data/snapshots').filter(f => /^\d{4}-\d{2}\.json$/.test(f)).sort().map(f => read('data/snapshots/' + f)) : [];
 const NOW = new Date((SRC.companiesPulled || new Date().toISOString()).slice(0, 10) + 'T12:00:00Z');
@@ -149,7 +151,7 @@ const F = RAW.map(r => {
   const out = SHELL.test(r.name) ? 'shell' : NOT_LAW_BODY.test(r.name) ? 'not-firm' : r.why !== 'sic' && NOT_FIRM.test(r.name) ? 'not-firm' : (r.acc.cat || '').toUpperCase() === 'DORMANT' ? 'dormant' : '';
   const emp = [...fin].reverse().find(x => x.emp != null);
   const ofr = OFFD[r.n], offs = ofr ? ofr.o.map(([name, role, from, to]) => ({name:offName(name, role), role, from, to})) : [];
-  return {...r, con:CONTD[r.n] || null, olic:OLICD[r.n] || null, nm, town, pc, nation, region: regionOf(nation, pc, town), own, exOwn, fin, web, fee, chg, emp: emp ? emp.emp : null, empD: emp ? emp.d : null, stmt, dirs:offs.filter(o => !o.to), exDirs:offs.filter(o => o.to).sort((a, z) => z.to.localeCompare(a.to)), exN:ofr ? (ofr.r ?? 0) : 0, offAt:ofr ? ofr.at : null, nDir:ofr ? offs.filter(o => !o.to && isBoard(o.role)).length : null, ins:INSD[r.n] && INSD[r.n].c.length ? INSD[r.n].c : null, cqc:CQCM && CQCD[r.n] && CQCD[r.n].l ? CQCD[r.n] : null, stKey: st, accL, accR, ck, sc: Object.values(ck).filter(Boolean).length, yrs: yrsSince(r.inc), out};
+  return {...r, con:CONTD[r.n] || null, olic:OLICD[r.n] || null, big:BIGD[r.n] || null, nm, town, pc, nation, region: regionOf(nation, pc, town), own, exOwn, fin, web, fee, chg, emp: emp ? emp.emp : null, empD: emp ? emp.d : null, stmt, dirs:offs.filter(o => !o.to), exDirs:offs.filter(o => o.to).sort((a, z) => z.to.localeCompare(a.to)), exN:ofr ? (ofr.r ?? 0) : 0, offAt:ofr ? ofr.at : null, nDir:ofr ? offs.filter(o => !o.to && isBoard(o.role)).length : null, ins:INSD[r.n] && INSD[r.n].c.length ? INSD[r.n].c : null, cqc:CQCM && CQCD[r.n] && CQCD[r.n].l ? CQCD[r.n] : null, stKey: st, accL, accR, ck, sc: Object.values(ck).filter(Boolean).length, yrs: yrsSince(r.inc), out};
 });
 // slugs: the firm's name, with the company number added where two names collide
 { const seen = {}; for (const f of F) { const s = slugify(f.nm) || f.n.toLowerCase(); seen[s] = (seen[s] || 0) + 1; }
@@ -501,6 +503,25 @@ function cqcHtml(f) {
     + tbl(c.l.slice(0, 12)) + (c.l.length > 12 ? `<details class="pex"><summary>The other ${gb(c.l.length - 12)} services</summary>${tbl(c.l.slice(12))}</details>` : '')
     + `<p class="note">From the Care Quality Commission\u2019s register of care services in England, read ${esc(shortD(CQCM.at))} and matched by company number. Each rating is CQC\u2019s latest overall rating for that service. Contains CQC information licensed under the Open Government Licence v3.0. <a href="${cqcUrl(prov)}" rel="nofollow noopener">See it on CQC \u2197</a></p></section>`;
 }
+// Paying suppliers and staff: what a larger firm must publish (payment practices, gender pay gap, modern slavery)
+const pct = v => v == null ? '' : `${Math.round(v * 10) / 10}%`;
+function bigHtml(f) {
+  const B = f.big; if (!B || !(B.pp || B.gpg || B.ms)) return '';
+  const P = B.pp && B.pp[0], G = B.gpg && B.gpg[0];
+  const trend = B.pp && B.pp.length > 1 ? B.pp.slice(0, 4).reverse().map(x => `${x[1] ?? '?'} days (${esc(shortD(x[0]))})`).join(' \u2192 ') : '';
+  const gap = v => v == null ? '' : v === 0 ? 'none' : v > 0 ? `${pct(v)} lower for women` : `${pct(-v)} higher for women`;
+  return `<section class="card" id="pay"><header><h2 style="font-size:16px">How ${esc(f.nm)} pays suppliers and staff</h2><span class="mute" style="font-size:13px">From reports it filed with the government</span></header>` + kv([
+    ['Days to pay suppliers', P && P[1] != null ? `${gb(P[1])} days on average <span class="mute">\u00B7 six months to ${esc(longD(P[0]))}</span>` : ''],
+    ['Invoices paid within 30 days', P && P[2] != null ? `${pct(P[2])}${P[4] != null ? ` <span class="mute">\u00B7 ${pct(P[4])} took over 60 days</span>` : ''}` : ''],
+    ['Paid later than agreed', P && P[5] != null ? pct(P[5]) : ''],
+    ['Standard payment terms', P && P[6] != null ? `${gb(P[6])} days${P[7] && P[7] !== P[6] ? ` <span class="mute">\u00B7 up to ${gb(P[7])}</span>` : ''}` : ''],
+    ['Trend', trend],
+    ['Gender pay gap (median hourly)', G && G[2] != null ? `${gap(G[2])} <span class="mute">\u00B7 ${esc(String(G[0]))} report${G[3] ? `, ${esc(G[3])} staff` : ''}</span>` : ''],
+    ['Gender pay gap (mean hourly)', G && G[1] != null ? gap(G[1]) : ''],
+    ['Women in the top-paid quarter', G && G[4] != null ? pct(G[4]) : ''],
+    ['Modern slavery statement', B.ms ? `${esc(String(B.ms[0]))}${B.ms[1] ? ` <span class="mute">\u00B7 <a href="${esc(B.ms[1])}" rel="nofollow noopener">read it \u2197</a></span>` : ''}` : ''],
+  ]) + `<p class="note">${[P && P[8] ? `<a href="${esc(P[8])}" rel="nofollow noopener">Payment practices report \u2197</a>` : '', G && G[5] ? `<a href="https://gender-pay-gap.service.gov.uk/employers/${esc(encodeURIComponent(G[5]))}" rel="nofollow noopener">Gender pay gap reports \u2197</a>` : ''].filter(Boolean).join(' \u00B7 ')}${P || G ? '. ' : ''}Large companies must report how quickly they pay suppliers twice a year; employers with 250 or more staff report their gender pay gap each year. Matched by company number. Contains public sector information licensed under the Open Government Licence v3.0.</p></section>`;
+}
 // Operator licence card: the Traffic Commissioners' register (Great Britain)
 const OLIC_TYPE = {'Standard National':'Standard national', 'Standard International':'Standard international', 'Restricted':'Restricted', 'Special Restricted':'Special restricted'};
 const olicKind = no => /^P/.test(no) ? 'Passenger (PSV)' : 'Goods vehicles';
@@ -833,6 +854,7 @@ const dynData = f => strip({
   ins:f.ins ? f.ins.map(([k, ds]) => [insKind(k), ds.filter(([, d]) => d).sort((a, z) => a[1].localeCompare(z[1])).map(([t, d]) => [insDate(t), d])]) : null,
   cqcH:f.cqc ? cqcHtml(f) : null,
   olicH:f.olic ? olicHtml(f) : null,
+  bigH:f.big ? bigHtml(f) : null,
   conH:f.con ? conHtml(f) : null,
   fee:f.fee ? {at:f.fee.at, pages:f.fee.pages, p:Object.fromEntries(Object.keys(PK).filter(k => f.fee.p[k]).map(k => [k, [f.fee.p[k].lo, f.fee.p[k].hi, f.fee.p[k].pg, f.fee.p[k].b250]]))} : null,
 });
@@ -846,7 +868,7 @@ function dynFirmPage() {
 }
 
 // ---------- firm pages ----------
-const SECL = {score:'Checks', web:'Website', cqc:'CQC', licence:'Licence', contracts:'Contracts', money:'Accounts', company:'Company', charges:'Borrowing', owners:'Owners', directors:'Directors', insolvency:'Insolvency', history:'Timeline', regulator:'Hiring checks', faq:'Quick answers'};
+const SECL = {score:'Checks', web:'Website', cqc:'CQC', licence:'Licence', contracts:'Contracts', pay:'Paying suppliers', money:'Accounts', company:'Company', charges:'Borrowing', owners:'Owners', directors:'Directors', insolvency:'Insolvency', history:'Timeline', regulator:'Hiring checks', faq:'Quick answers'};
 const secnav = main => {
   const ids = [...main.matchAll(/<section class="card" id="([a-z]+)"/g)].map(m => m[1]).filter((v, i, a) => SECL[v] && a.indexOf(v) === i);
   return `<nav class="secnav" id="secnav" aria-label="On this page"><a href="#overview">Overview</a>${ids.map(id => `<a href="#${id}">${SECL[id]}</a>`).join('')}<a href="#related">Nearby</a></nav>`;
@@ -952,6 +974,7 @@ function firmPage(f) {
     const viz = charts.length ? `<div class="fcharts">${charts.map(([l, fm, d]) => `<div class="fch"><h3>${esc(l)}</h3>${colChart(`${l} by year`, d, {fmt:fm})}</div>`).join('')}</div>` : '';
     main += `<section class="card" id="money"><header><h2 style="font-size:16px">${esc(f.nm)} accounts</h2><span class="mute" style="font-size:13px">From filed accounts</span></header>${trend ? `<p>${esc(trend)}</p>` : ''}${viz}<div class="tblw"><table class="tbl lawt fin"><thead><tr><th scope="col">Year to</th>${cols.map(([, l]) => `<th scope="col">${l}</th>`).join('')}</tr></thead><tbody>${rows.map(r => `<tr><td>${esc(shortD(r.d))}</td>${cols.map(([k, , fm]) => `<td>${r[k] != null ? fm(r[k]) : '<span class="na">—</span>'}</td>`).join('')}</tr>`).join('')}</tbody></table></div>${pl}<p class="note">Read from the accounts ${esc(f.nm)} filed at Companies House. Small firms can file shortened accounts, so turnover and profit are often not shown. “Owes within a year” and “after a year” are creditors: what the firm owes suppliers, lenders and HMRC. Retained profits are the profits kept in the business over the years. “Owed to the firm” is debtors: mostly fees billed and work in progress. <a href="${chUrl(f.n)}/filing-history" rel="nofollow noopener">Filed accounts ↗</a></p></section>`;
   }
+  main += bigHtml(f);
   // company
   main += `<section class="card" id="company"><header><h2 style="font-size:16px">${esc(f.nm)} on Companies House</h2>${statusPill(f)}</header>` + kv([
     ['Registered name', esc(f.nm)], ['Company number', `<a href="${chUrl(f.n)}" rel="nofollow noopener">${esc(f.n)}</a>`], ['Type', esc(typeOf(f))], ['Status', esc(f.st)],
@@ -1009,6 +1032,8 @@ function firmPage(f) {
   if (f.inc) qa.push([`When was ${f.nm} set up?`, `${f.nm} was incorporated on ${longD(f.inc)}, ${ageTxt(f.inc)} ago, under company number ${f.n}.`]);
   if (W) qa.push([`What is ${f.nm}\u2019s website?`, `${f.nm}\u2019s website is ${W.host}. ${W.by === 'cqc' ? 'The Care Quality Commission\u2019s register gives it as the firm\u2019s website.' : `${NAME} confirmed it because the site shows the firm\u2019s ${W.by === 'number' ? `company number, ${f.n}` : 'registered office postcode and name'}.`}`]);
   if (f.cqc) { const {homes, rates} = cqcSum(f.cqc); qa.push([`Is ${f.nm} registered with the CQC?`, `Yes. ${f.nm} is registered with the Care Quality Commission as provider ${f.cqc.p[0]}, with ${plural(f.cqc.l.length, 'service')} in England${homes ? `, ${homes === f.cqc.l.length ? (homes === 1 ? 'a care home' : 'all care homes') : `${plural(homes, 'care home')} among them`}` : ''}.${rates.length ? ` Latest CQC ratings: ${andList(rates)}.` : ''}`]); }
+  if (f.big && f.big.pp && f.big.pp[0] && f.big.pp[0][1] != null) { const P = f.big.pp[0]; qa.push([`How quickly does ${f.nm} pay its suppliers?`, `${f.nm} took an average of ${P[1]} days to pay its suppliers in the six months to ${longD(P[0])}, according to the payment practices report it filed with the government.${P[2] != null ? ` It paid ${pct(P[2])} of invoices within 30 days` : ''}${P[5] != null ? `${P[2] != null ? ' and' : ' It'} paid ${pct(P[5])} later than the agreed terms` : ''}${P[2] != null || P[5] != null ? '.' : ''}`]); }
+  if (f.big && f.big.gpg && f.big.gpg[0] && f.big.gpg[0][2] != null) { const G = f.big.gpg[0]; qa.push([`What is ${f.nm}’s gender pay gap?`, `In its ${G[0]} report, ${f.nm}’s median hourly pay was ${G[2] === 0 ? 'the same for women and men' : G[2] > 0 ? `${pct(G[2])} lower for women than for men` : `${pct(-G[2])} higher for women than for men`}${G[4] != null ? `, and women made up ${pct(G[4])} of its top-paid quarter` : ''}.`]); }
   if (f.olic) { const L = f.olic, va = L.reduce((t, x) => t + x[3], 0); qa.push([`Does ${f.nm} have an operator licence?`, `Yes. ${f.nm} holds ${L.length === 1 ? `a ${(OLIC_TYPE[L[0][1]] || L[0][1]).toLowerCase()} operator licence (${L[0][0]})` : `${gb(L.length)} operator licences`}, authorised for ${plural(va, 'vehicle')}, according to the Traffic Commissioners’ register. ${L.every(x => x[2] === 'Valid') ? 'The register shows it as valid.' : `The register shows its status as ${[...new Set(L.map(x => x[2].toLowerCase()))].join(' and ')}.`}`]); }
   if (f.con) { const S = conSum(f.con); qa.push([`Has ${f.nm} won public sector contracts?`, `Yes. ${f.nm} has won ${plural(S.n, 'public sector contract')}${S.first !== '9999' ? ` since ${S.first.slice(0, 4)}` : ''}, published on Contracts Finder and Find a Tender${S.won ? `, worth ${money(S.won)} in contracts it won on its own` : ''}. ${S.buyers.length === 1 ? `Its buyer is ${S.buyers[0]}.` : `Its buyers include ${S.buyers.slice(0, 3).join(', ')}.`}${S.shared ? ` ${plural(S.shared, 'other award')} ${S.shared === 1 ? 'is' : 'are'} shared with other suppliers, such as a place on a framework.` : ''}`]); }
   if (f.emp != null) qa.push([`How many people work at ${f.nm}?`, `${f.nm} had an average of ${plural(f.emp, 'employee')} in the year to ${longD(f.empD)}, according to the accounts it filed at Companies House.`]);
@@ -1509,6 +1534,13 @@ const DATASETS = (() => {
       gaps:'Great Britain only: Northern Ireland keeps its own register. Licences that give no company number are matched only by exact registered name and postcode.',
       limits:'The register shows what a licence authorises, not how many vehicles a firm runs on a given day. Transport managers, directors and partners are named people and are left out.',
       accWhy:'Taken as published by the Traffic Commissioners, matched on company number.', covWhy:`${pctHas(LIVE, f => f.olic)}% of ⟪firms⟫ hold an operator licence.`}; })()] : []),
+    ...(BIGM ? [(() => { const C = LIVE.filter(f => f.big); return {s:'large-firm-reports', h:'Payment practices and pay gap reports', short:'Pay reports', kind:'Reported', acc:3, cov:1, records:C.length, unit:'firms', updated:d(BIGM.at), cadence:'Monthly',
+      what:`What larger ⟪firms⟫ must report to the government, matched by company number: how quickly they pay suppliers (payment practices, every six months), their gender pay gap (employers with 250 or more staff) and their latest modern slavery statement.`,
+      source:[['Payment practices: published reports', 'https://check-payment-practices.service.gov.uk/export'], ['Gender pay gap service: download data', 'https://gender-pay-gap.service.gov.uk/viewing/download'], ['Modern slavery statement registry: statement summaries', 'https://modern-slavery-statement-registry.service.gov.uk/download']], licence:'Open Government Licence v3.0',
+      fields:[['Days to pay', 'Average days to pay suppliers, and the share paid within 30, 31 to 60 and over 60 days', 'Reported', pctHas(LIVE, f => f.big && f.big.pp)], ['Gender pay gap', 'Mean and median hourly pay gap, and women in the top-paid quarter', 'Reported', pctHas(LIVE, f => f.big && f.big.gpg)], ['Modern slavery statement', 'Year of the latest statement and a link to it', 'Reported', pctHas(LIVE, f => f.big && f.big.ms)]],
+      gaps:'Only larger companies have to report, so most ⟪firms⟫ have none of these.',
+      limits:'Figures are as each company reported them. Named people and narrative answers are left out; each record links to the full report.',
+      accWhy:'Taken as published by each service, matched on company number.', covWhy:`${pctHas(LIVE, f => f.big)}% of ⟪firms⟫ are large enough to report.`}; })()] : []),
     ...(CONT_ON ? [(() => { const C = LIVE.filter(f => f.con), recs = C.reduce((t, f) => t + f.con.length, 0), last = C.reduce((m, f) => f.con[0] && f.con[0][1] > m ? f.con[0][1] : m, ''); return {s:'public-contracts', h:'Public sector contracts', short:'Contracts', kind:'Reported', acc:3, cov:1, records:recs, unit:'contract awards', updated:d(last || ISO.slice(0, 10)), cadence:'Monthly, from the award notices published since the last run',
       what:`Public sector contracts each ⟪firm⟫ has won: the buyer, what the contract is for, when it was awarded and its value, from award notices published on Contracts Finder (since 2015) and Find a Tender (since 2021).`,
       source:[['Contracts Finder: OCDS search API', 'https://www.contractsfinder.service.gov.uk/apidocumentation'], ['Find a Tender: OCDS release packages', 'https://www.find-tender.service.gov.uk/apidocumentation']], licence:'Open Government Licence v3.0',
