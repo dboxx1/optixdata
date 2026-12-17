@@ -264,3 +264,11 @@ details.pex{border-top:1px solid var(--line)}
 details.pex>summary{cursor:pointer;padding:11px var(--s,16px);font-size:13.5px;color:var(--mute)}
 details.pex[open]>summary{border-bottom:1px solid var(--line)}
 h3.insk,h3.finh{font-size:14px;font-weight:600;margin:0;padding:18px var(--s,16px) 0}
+/* CQC ratings and services table (CareData) */
+.rt{display:inline-block;font-size:12px;font-weight:600;line-height:1.5;padding:1px 8px;border-radius:999px;white-space:nowrap}
+.rt-o{background:light-dark(#dcfce7,#14532d);color:light-dark(#14532d,#bbf7d0)}
+.rt-g{background:light-dark(#e0f2fe,#0c4a6e);color:light-dark(#075985,#bae6fd)}
+.rt-r{background:light-dark(#fef3c7,#713f12);color:light-dark(#854d0e,#fde68a)}
+.rt-i{background:light-dark(#fee2e2,#7f1d1d);color:light-dark(#991b1b,#fecaca)}
+.cqct td small{display:block;color:var(--mute);font-size:12px;margin-top:2px}
+.cqct td:first-child{min-width:200px}

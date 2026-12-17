@@ -68,6 +68,17 @@ They share `tools/ch-api.mjs` (one queue per key, 0.5 s apart, pausing when the 
 
 **On the pages.** Firm pages show "Who runs <firm>" (current officers with roles and how long they've served, past officers folded away), creditors, retained profits and a profit and loss table when the accounts include one, director changes in the timeline, and a directors FAQ. Market moves has new directors, directors leaving (counted, not named) and insolvencies. Firms in liquidation, administration, a voluntary arrangement or receivership aren't listed anywhere (directory, rankings, towns, explorer, search), but each has a page: static when the file budget has room after every live firm, otherwise drawn by the data-driven page. Their pages lead with the insolvency card and drop the Score, market position and promo; static ones are in the sitemap, and Market moves links to them.
 
+## Websites and phones: registers and search
+
+The weekly crawl (`web-crawl.yml`) finds a firm's site by trying addresses made from its name, and only accepts one
+whose pages show the firm's company number (or registered postcode and name). Two more ways in, both feeding
+`data/web-seeds.json`, which the crawler tries first:
+
+| Source | Tool and workflow | What it adds |
+|---|---|---|
+| CQC register (CareData) | `tools/cqc-pull.mjs`, `cqc.yml` (monthly, 4th) | Matched by company number: CQC provider ID, phone, website, and each registered service with beds and latest rating (`data/cqc.json`). The CQC website counts without the company number check. Shown in the CQC card on firm pages. |
+| Google search (Serper) | `tools/web-search.mjs`, `web-search.yml` (by hand) | For established firms with no site yet (2+ years old, more than micro accounts), biggest first: up to 4 possible sites each, which must pass the usual check. One credit per firm; each firm is searched once (`data/web-search.json`). Key: the `SERPER_API_KEY` secret. |
+
 ## Size and Cloudflare's file limit
 
 Cloudflare Workers allow 20,000 files per site on the free plan and 100,000 on the paid plan. If a site has more live firms than fit, the build gives static pages to the best-documented firms. The rest open in one data-driven firm page (`/firm/?n=…`), and the build log says how many. The default budget is 19,500 files. Set `fileCap` in a site's config, or the `FILE_CAP` environment variable in Workers Builds, to `99000` on the paid plan.

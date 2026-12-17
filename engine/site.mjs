@@ -33,6 +33,8 @@ const FEESD = fs.existsSync('data/fees.json') ? read('data/fees.json') : {};
 const CHGD = fs.existsSync('data/charges.json') ? read('data/charges.json') : {};
 const OFFD = fs.existsSync('data/officers.json') ? read('data/officers.json') : {};
 const INSD = fs.existsSync('data/insolvency.json') ? read('data/insolvency.json') : {};
+// the Care Quality Commission's register (CareData only, tools/cqc-pull.mjs): '~' holds the lists the records point into
+const CQCD = fs.existsSync('data/cqc.json') ? read('data/cqc.json') : {}, CQCM = CQCD['~'] || null;
 const SNAPS = fs.existsSync('data/snapshots') ? fs.readdirSync('data/snapshots').filter(f => /^\d{4}-\d{2}\.json$/.test(f)).sort().map(f => read('data/snapshots/' + f)) : [];
 const NOW = new Date((SRC.companiesPulled || new Date().toISOString()).slice(0, 10) + 'T12:00:00Z');
 const ISO = NOW.toISOString().slice(0, 10);
@@ -143,7 +145,7 @@ const F = RAW.map(r => {
   const out = SHELL.test(r.name) ? 'shell' : NOT_LAW_BODY.test(r.name) ? 'not-firm' : r.why !== 'sic' && NOT_FIRM.test(r.name) ? 'not-firm' : (r.acc.cat || '').toUpperCase() === 'DORMANT' ? 'dormant' : '';
   const emp = [...fin].reverse().find(x => x.emp != null);
   const ofr = OFFD[r.n], offs = ofr ? ofr.o.map(([name, role, from, to]) => ({name:offName(name, role), role, from, to})) : [];
-  return {...r, nm, town, pc, nation, region: regionOf(nation, pc, town), own, exOwn, fin, web, fee, chg, emp: emp ? emp.emp : null, empD: emp ? emp.d : null, stmt, dirs:offs.filter(o => !o.to), exDirs:offs.filter(o => o.to).sort((a, z) => z.to.localeCompare(a.to)), exN:ofr ? (ofr.r ?? 0) : 0, offAt:ofr ? ofr.at : null, nDir:ofr ? offs.filter(o => !o.to && isBoard(o.role)).length : null, ins:INSD[r.n] && INSD[r.n].c.length ? INSD[r.n].c : null, stKey: st, accL, accR, ck, sc: Object.values(ck).filter(Boolean).length, yrs: yrsSince(r.inc), out};
+  return {...r, nm, town, pc, nation, region: regionOf(nation, pc, town), own, exOwn, fin, web, fee, chg, emp: emp ? emp.emp : null, empD: emp ? emp.d : null, stmt, dirs:offs.filter(o => !o.to), exDirs:offs.filter(o => o.to).sort((a, z) => z.to.localeCompare(a.to)), exN:ofr ? (ofr.r ?? 0) : 0, offAt:ofr ? ofr.at : null, nDir:ofr ? offs.filter(o => !o.to && isBoard(o.role)).length : null, ins:INSD[r.n] && INSD[r.n].c.length ? INSD[r.n].c : null, cqc:CQCM && CQCD[r.n] && CQCD[r.n].l ? CQCD[r.n] : null, stKey: st, accL, accR, ck, sc: Object.values(ck).filter(Boolean).length, yrs: yrsSince(r.inc), out};
 });
 // slugs: the firm's name, with the company number added where two names collide
 { const seen = {}; for (const f of F) { const s = slugify(f.nm) || f.n.toLowerCase(); seen[s] = (seen[s] || 0) + 1; }
@@ -457,6 +459,33 @@ ${kicker ? `<p class="pk"><i></i>${esc(kicker)}</p>` : ''}
 const fmtTel = d => /^02/.test(d) ? d.replace(/^(\d{3})(\d{4})(\d{4})$/, '$1 $2 $3') : /^01(\d1|1)/.test(d) ? d.replace(/^(\d{4})(\d{3})(\d{4})$/, '$1 $2 $3') : /^01/.test(d) ? d.replace(/^(\d{5})(\d+)$/, '$1 $2') : d.replace(/^(\d{4})(\d{3})(\d+)$/, '$1 $2 $3');
 const telA = d => `<a href="tel:+44${d.slice(1)}">${fmtTel(d)}</a>`;
 const kv = pairs => '<dl class="kv">' + pairs.filter(p => p[1]).map(([k, v]) => `<dt>${esc(k)}</dt><dd>${v}</dd>`).join('') + '</dl>';
+// CQC register card. Each location: [id, name, town, postcode, care home 1/0, beds, rating o/g/r/i, rated on, since, [types], [bands]]
+const CQC_RATE = {o:['Outstanding', 'rt-o'], g:['Good', 'rt-g'], r:['Requires improvement', 'rt-r'], i:['Inadequate', 'rt-i']};
+const CQC_TYPE = {'Care home service with nursing':'Care home with nursing', 'Care home service without nursing':'Care home', 'Domiciliary care service':'Home care', 'Supported living service':'Supported living'};
+const cqcType = t => CQC_TYPE[t] || String(t || '').replace(/ services?$/i, '');
+const cqcRate = k => CQC_RATE[k] ? `<span class="rt ${CQC_RATE[k][1]}">${CQC_RATE[k][0]}</span>` : '<span class="mute">Not rated yet</span>';
+const cqcSum = c => { const rc = {}; for (const x of c.l) if (x[6]) rc[x[6]] = (rc[x[6]] || 0) + 1; return {homes:c.l.filter(x => x[4]).length, beds:c.l.reduce((s, x) => s + (x[5] || 0), 0), rates:Object.keys(CQC_RATE).filter(k => rc[k]).map(k => `${gb(rc[k])} ${CQC_RATE[k][0].toLowerCase()}`)}; };
+const cqcUrl = id => 'https://www.cqc.org.uk/provider/' + encodeURIComponent(id);
+function cqcHtml(f) {
+  const c = f.cqc; if (!c) return '';
+  const T = CQCM.types || [], B = CQCM.bands || [], {homes, beds, rates} = cqcSum(c), prov = c.p[0];
+  const bands = [...new Set(c.l.flatMap(x => (x[10] || []).map(i => B[i])))].filter(Boolean);
+  const kind = x => { const t = (x[9] || []).map(i => cqcType(T[i])).filter(Boolean); return t.length ? t[0] + (t.length > 1 ? ` +${t.length - 1}` : '') : x[4] ? 'Care home' : ''; };
+  const row = x => `<tr><td><a href="https://www.cqc.org.uk/location/${esc(encodeURIComponent(x[0]))}" rel="nofollow noopener">${esc(x[1])}</a><small>${esc([x[2], x[3]].filter(Boolean).join(', '))}</small></td><td>${esc(kind(x))}</td><td>${x[5] ? gb(x[5]) : '<span class="na">\u2014</span>'}</td><td>${cqcRate(x[6])}${x[7] ? `<small>${esc(shortD(x[7]))}</small>` : ''}</td></tr>`;
+  const tbl = xs => `<div class="tblw"><table class="tbl lawt cqct"><thead><tr><th scope="col">Service</th><th scope="col">Kind</th><th scope="col">Beds</th><th scope="col">Latest rating</th></tr></thead><tbody>${xs.map(row).join('')}</tbody></table></div>`;
+  const host = u => u.replace(/^https?:\/\/(www\.)?/, '').replace(/\/$/, '');
+  return `<section class="card" id="cqc"><header><h2 style="font-size:16px">${esc(f.nm)} with the Care Quality Commission</h2><span class="mute" style="font-size:13px">${plural(c.l.length, 'registered service')}</span></header>` + kv([
+    ['CQC provider ID', `<a href="${cqcUrl(prov)}" rel="nofollow noopener">${esc(prov)} \u2197</a>${c.p.length > 1 ? ` <span class="mute">\u00B7 and ${gb(c.p.length - 1)} more</span>` : ''}`],
+    ['Registered since', c.since ? `${esc(longD(c.since))} <span class="mute">\u00B7 ${esc(ageTxt(c.since))}</span>` : ''],
+    ['Services', `${gb(c.l.length)}${homes ? ` <span class="mute">\u00B7 ${plural(homes, 'care home')}</span>` : ''}`],
+    ['Care home beds', beds ? gb(beds) : ''],
+    ['Latest ratings', rates.length ? esc(rates.join(', ')) : '<span class="mute">None rated yet</span>'],
+    ['Phone', c.tel ? `${telA(c.tel)} <span class="mute">\u00B7 from the CQC register</span>` : ''],
+    ['Website', !f.web && c.web ? `<a href="${esc(c.web)}" rel="nofollow noopener">${esc(host(c.web))} \u2197</a> <span class="mute">\u00B7 from the CQC register</span>` : ''],
+  ]) + (bands.length ? `<div class="chips"><span class="mute" style="font-size:13px;width:100%">Who its services are for</span>${bands.map(b => `<span class="chip">${esc(b)}</span>`).join('')}</div>` : '')
+    + tbl(c.l.slice(0, 12)) + (c.l.length > 12 ? `<details class="pex"><summary>The other ${gb(c.l.length - 12)} services</summary>${tbl(c.l.slice(12))}</details>` : '')
+    + `<p class="note">From the Care Quality Commission\u2019s register of care services in England, read ${esc(shortD(CQCM.at))} and matched by company number. Each rating is CQC\u2019s latest overall rating for that service. Contains CQC information licensed under the Open Government Licence v3.0. <a href="${cqcUrl(prov)}" rel="nofollow noopener">See it on CQC \u2197</a></p></section>`;
+}
 const statusPill = f => `<span class="pill"><span class="dot${STL[f.stKey][0]}"></span>${esc(stLabel(f))}</span>`;
 // every live firm is clickable: its own page, or in the preview (which can't hold 12,000 pages) one page that draws any firm from data
 const LIVESET = new Set(LIVE);
@@ -739,10 +768,11 @@ const dynData = f => strip({
   sic:f.sic.map(c => c + (SIC[c] ? ' ' + SIC[c] : '')), acc:[f.accL, f.acc.last, f.acc.due], cs:[f.cs.last, f.cs.due], ch:f.charges || 0,
   prev:(f.prev || []).map(x => [tc(x.name), x.until]), own:f.own.map(o => [ownerName(o), kindOf(o.kind), o.control ? [...new Set(o.control.map(ctl))].slice(0, 2).join(', ') : '', o.since || '']), stmt:f.stmt ? 1 : 0,
   ck:CHECKS.map(([k, , fact]) => [f.ck[k] ? 1 : 0, fact(f)]), sc:f.sc, ov:overview(f), emp:f.emp, empD:f.empD,
-  web:f.web ? strip({url:f.web.url, host:f.web.host, tel:f.web.tel, acc:f.web.acc, areas:f.web.areas, pcs:f.web.pcs, careers:f.web.careers, soc:f.web.soc, at:f.web.at}) : null,
+  web:f.web ? strip({url:f.web.url, host:f.web.host, by:f.web.by, tel:f.web.tel, acc:f.web.acc, areas:f.web.areas, pcs:f.web.pcs, careers:f.web.careers, soc:f.web.soc, at:f.web.at}) : null,
   fin:f.fin.slice(-6), rg:f.region,
   dirs:f.offAt ? f.dirs.map(o => [o.name, roleOf(o.role), o.from || '']) : null, ex:f.exDirs.slice(0, 10).map(o => [o.name, roleOf(o.role), o.from || '', o.to]), exN:f.exN, nDir:f.nDir, offAt:f.offAt,
   ins:f.ins ? f.ins.map(([k, ds]) => [insKind(k), ds.filter(([, d]) => d).sort((a, z) => a[1].localeCompare(z[1])).map(([t, d]) => [insDate(t), d])]) : null,
+  cqcH:f.cqc ? cqcHtml(f) : null,
   fee:f.fee ? {at:f.fee.at, pages:f.fee.pages, p:Object.fromEntries(Object.keys(PK).filter(k => f.fee.p[k]).map(k => [k, [f.fee.p[k].lo, f.fee.p[k].hi, f.fee.p[k].pg, f.fee.p[k].b250]]))} : null,
 });
 function dynFirmPage() {
@@ -755,7 +785,7 @@ function dynFirmPage() {
 }
 
 // ---------- firm pages ----------
-const SECL = {score:'Checks', web:'Website', money:'Accounts', company:'Company', charges:'Borrowing', owners:'Owners', directors:'Directors', insolvency:'Insolvency', history:'Timeline', regulator:'Hiring checks', faq:'Quick answers'};
+const SECL = {score:'Checks', web:'Website', cqc:'CQC', money:'Accounts', company:'Company', charges:'Borrowing', owners:'Owners', directors:'Directors', insolvency:'Insolvency', history:'Timeline', regulator:'Hiring checks', faq:'Quick answers'};
 const secnav = main => {
   const ids = [...main.matchAll(/<section class="card" id="([a-z]+)"/g)].map(m => m[1]).filter((v, i, a) => SECL[v] && a.indexOf(v) === i);
   return `<nav class="secnav" id="secnav" aria-label="On this page"><a href="#overview">Overview</a>${ids.map(id => `<a href="#${id}">${SECL[id]}</a>`).join('')}<a href="#related">Nearby</a></nav>`;
@@ -840,8 +870,9 @@ function firmPage(f) {
       ['Careers page', W.careers ? `<a href="${esc(W.careers)}" rel="nofollow noopener">Open \u2197</a>` : ''],
     ]) + (W.areas && W.areas.length ? `<div class="chips"><span class="mute" style="font-size:13px;width:100%">Services named on the site</span>${W.areas.map(a => `<span class="chip">${esc(AREA[a] || a)}</span>`).join('')}</div>` : '')
       + (soc.length ? `<ul class="socl socb">${soc.map(([k, u]) => `<li><a href="${esc(u)}" rel="nofollow noopener" aria-label="${SOCN[k][0]}: ${esc(socShow(k, u))}" title="${SOCN[k][0]}">${socIco(k)}<span>${esc(socShow(k, u))}</span></a></li>`).join('')}</ul>` : '')
-      + `<p class="note">Found because the site shows company number ${esc(f.n)}. Facts read from the firm\u2019s own pages; services are the ones its menus and headings name, and an accreditation named on a site isn\u2019t proof of membership. <a href="${L('about/#crawler')}">How we read websites</a></p></section>`;
+      + `<p class="note">${W.by === 'cqc' ? 'Given as the firm\u2019s website in the Care Quality Commission\u2019s register.' : W.by === 'number' ? `Found because the site shows company number ${esc(f.n)}.` : 'Found because the site shows the firm\u2019s name and registered office postcode.'} Facts read from the firm\u2019s own pages; services are the ones its menus and headings name, and an accreditation named on a site isn\u2019t proof of membership. <a href="${L('about/#crawler')}">How we read websites</a></p></section>`;
   }
+  main += cqcHtml(f);
   // accounts figures: a small chart per figure over the years, then the table
   if (f.fin.length) {
     const cols = [['emp', 'Employees', v => gb(v)], ['turn', 'Turnover', money], ['profit', 'Profit', money], ['net', 'Net assets', money], ['cash', 'Cash', money], ['nca', 'Net current assets', money], ['debt', 'Owed to the firm', money], ['cr1', 'Owes within a year', money], ['cr2', 'Owes after a year', money], ['ret', 'Retained profits', money]].filter(([k]) => f.fin.some(r => r[k] != null) && !((k === 'turn' || k === 'profit') && f.fin.some(r => r.gross != null || r.op != null || r.pbt != null || r.staff != null || r.dirpay != null)));
@@ -895,6 +926,7 @@ function firmPage(f) {
     for (const o of f.exOwn) if (typeof o.ceased === 'string') T.push([o.ceased, `${ownerName(o)} stopped being an owner`]);
     for (const o of [...f.dirs, ...f.exDirs]) if (isBoard(o.role)) { if (o.from && o.from > (f.inc || '')) T.push([o.from, `${o.name} joined as ${roleLc(o.role)}`]); if (o.to) T.push([o.to, `${o.name} stepped down as ${roleLc(o.role)}`]); }
     for (const [k, ds] of f.ins || []) for (const [t, d] of ds) if (d) T.push([d, `${insDate(t)}: ${insKind(k).toLowerCase()}`]);
+    if (f.cqc && f.cqc.since) T.push([f.cqc.since, 'Registered with the Care Quality Commission']);
     const finD = new Set(f.fin.map(r => r.d));
     for (const r of f.fin) T.push([r.d, `Year end: ${[r.emp != null && plural(r.emp, 'employee'), r.net != null && 'net assets ' + money(r.net), r.turn != null && 'turnover ' + money(r.turn)].filter(Boolean).join(', ') || 'accounts filed'}`]);
     if (f.acc.last && !finD.has(f.acc.last)) T.push([f.acc.last, `Accounts made up to this date (${f.accL.toLowerCase()})`]);
@@ -911,7 +943,8 @@ function firmPage(f) {
   { const b = f.dirs.filter(o => isBoard(o.role)); if (b.length) qa.push([`Who are the ${isLLP(f) ? 'members' : 'directors'} of ${f.nm}?`, `Companies House lists ${andList(b.slice(0, 5).map(o => o.name))}${b.length > 5 ? ` and ${b.length - 5} more` : ''} as current ${isLLP(f) ? 'members' : 'directors'} of ${f.nm}.`]); }
   if (f.town) qa.push([`Where is ${f.nm} based?`, `The registered office of ${f.nm} is in ${f.town}, ${f.nation}${f.pc ? `, postcode ${f.pc}` : ''}.`]);
   if (f.inc) qa.push([`When was ${f.nm} set up?`, `${f.nm} was incorporated on ${longD(f.inc)}, ${ageTxt(f.inc)} ago, under company number ${f.n}.`]);
-  if (W) qa.push([`What is ${f.nm}\u2019s website?`, `${f.nm}\u2019s website is ${W.host}. ${NAME} confirmed it because the site shows the firm\u2019s ${W.by === 'number' ? `company number, ${f.n}` : 'registered office postcode and name'}.`]);
+  if (W) qa.push([`What is ${f.nm}\u2019s website?`, `${f.nm}\u2019s website is ${W.host}. ${W.by === 'cqc' ? 'The Care Quality Commission\u2019s register gives it as the firm\u2019s website.' : `${NAME} confirmed it because the site shows the firm\u2019s ${W.by === 'number' ? `company number, ${f.n}` : 'registered office postcode and name'}.`}`]);
+  if (f.cqc) { const {homes, rates} = cqcSum(f.cqc); qa.push([`Is ${f.nm} registered with the CQC?`, `Yes. ${f.nm} is registered with the Care Quality Commission as provider ${f.cqc.p[0]}, with ${plural(f.cqc.l.length, 'service')} in England${homes ? `, ${homes === f.cqc.l.length ? (homes === 1 ? 'a care home' : 'all care homes') : `${plural(homes, 'care home')} among them`}` : ''}.${rates.length ? ` Latest CQC ratings: ${andList(rates)}.` : ''}`]); }
   if (f.emp != null) qa.push([`How many people work at ${f.nm}?`, `${f.nm} had an average of ${plural(f.emp, 'employee')} in the year to ${longD(f.empD)}, according to the accounts it filed at Companies House.`]);
   if (W && W.areas && W.areas.length) qa.push([`⟪qaServices⟫ ${f.nm} do?`, `${f.nm}\u2019s website names ${andList(W.areas.map(a => (AREA[a] || a).toLowerCase()))}.`]);
   if (W && W.acc && W.acc.length) qa.push([`Is ${f.nm} accredited?`, `${f.nm}\u2019s website names ${andList(W.acc.map(a => ACCN[a] || a))}. Check with each scheme that the membership is current.`]);
@@ -948,6 +981,7 @@ function firmPage(f) {
   const org = {'@context':'https://schema.org', '@type':'Organization', '@id':canon + '#org', name:f.nm, legalName:f.nm, ...(f.inc ? {foundingDate:f.inc} : {}),
     address:{'@type':'PostalAddress', streetAddress:[f.addr[0], f.addr[1]].filter(Boolean).map(tc).join(', '), ...(f.town ? {addressLocality:f.town} : {}), ...(f.pc ? {postalCode:f.pc} : {}), addressRegion:f.nation, addressCountry:'GB'},
     identifier:{'@type':'PropertyValue', propertyID:'Companies House company number', value:f.n}, sameAs:[chUrl(f.n), ...(W ? Object.values(W.soc || {}) : [])],
+    ...(!(W && W.tel) && f.cqc && f.cqc.tel ? {telephone:'+44 ' + fmtTel(f.cqc.tel).slice(1)} : {}),
     ...(W ? {url:W.url, ...(W.tel ? {telephone:'+44 ' + fmtTel(W.tel).slice(1)} : {}), ...(W.logo ? {logo:W.logo} : {}), ...(W.areas && W.areas.length ? {knowsAbout:W.areas.map(a => AREA[a] || a)} : {})} : {}), ...(CFG.naics && f.sic.includes(CFG.naics.sic) ? {naics:CFG.naics.naics, description:CFG.naics.description} : {}),
     ...(f.emp != null ? {numberOfEmployees:{'@type':'QuantitativeValue', value:f.emp}} : {})};
   const faqLD = {'@context':'https://schema.org', '@type':'FAQPage', '@id':canon + '#faq', mainEntity:qa.map(([q, a]) => ({'@type':'Question', name:q, acceptedAnswer:{'@type':'Answer', text:a}}))};
@@ -1363,7 +1397,7 @@ function snapshot() {
 const pctHas = (list, fn) => pctOf(list.filter(fn).length, list.length);
 const LV = {3:'High', 2:'Medium', 1:'Low'};
 const DATASETS = (() => {
-  const W = LIVE.filter(f => f.web), byNum = W.filter(f => f.web.by === 'number').length, recs = PRICED.reduce((s, f) => s + Object.keys(f.fee.p).filter(k => PK[k]).length, 0);
+  const W = LIVE.filter(f => f.web), byNum = W.filter(f => f.web.by === 'number').length, byCqc = W.filter(f => f.web.by === 'cqc').length, recs = PRICED.reduce((s, f) => s + Object.keys(f.fee.p).filter(k => PK[k]).length, 0);
   const finN = LIVE.filter(f => f.fin.length).length, owners = LIVE.reduce((s, f) => s + f.own.length, 0);
   const d = (x, s = 'Not read yet') => x ? longD(x.slice(0, 10)) : s;
   return [
@@ -1391,10 +1425,17 @@ const DATASETS = (() => {
     {s:'websites', h:'Firm websites', short:'Websites', kind:'Read automatically', acc:2, cov:1, records:W.length, unit:'confirmed websites', updated:d(SRC.webCrawled), cadence:'Weekly crawl',
       what:'Each firm\u2019s own website and the facts it states: logo, social accounts, the accreditations it names ⟪accData⟫, the services in its menus, office and ⟪yard⟫ postcodes and careers page.',
       source:[['Firms\u2019 own websites, read by ⟪bot⟫', null]], licence:'Facts only; no text copied',
-      fields:[['Website', `Confirmed by the company number on the site (${gb(byNum)}) or by registered postcode and name (${gb(W.length - byNum)})`, 'Read automatically', pctHas(LIVE, f => f.web)], ['Accreditations named', 'Schemes named in the text or badges on the site', 'Read automatically', pctHas(W, f => (f.web.acc || []).length)], ['Services', '⟪serviceKinds⟫', 'Read automatically', pctHas(W, f => (f.web.areas || []).length)], ['Office and ⟪yard⟫ postcodes', 'Distinct UK postcodes listed, up to 25', 'Read automatically', pctHas(W, f => (f.web.pcs || []).length)], ['Social accounts', 'LinkedIn, Facebook, X, Instagram, YouTube, TikTok', 'Read automatically', pctHas(W, f => f.web.soc)]],
+      fields:[['Website', `Confirmed by the company number on the site (${gb(byNum)}), by registered postcode and name (${gb(W.length - byNum - byCqc)})${byCqc ? ` or given by the CQC register (${gb(byCqc)})` : ''}`, 'Read automatically', pctHas(LIVE, f => f.web)], ['Accreditations named', 'Schemes named in the text or badges on the site', 'Read automatically', pctHas(W, f => (f.web.acc || []).length)], ['Services', '⟪serviceKinds⟫', 'Read automatically', pctHas(W, f => (f.web.areas || []).length)], ['Office and ⟪yard⟫ postcodes', 'Distinct UK postcodes listed, up to 25', 'Read automatically', pctHas(W, f => (f.web.pcs || []).length)], ['Social accounts', 'LinkedIn, Facebook, X, Instagram, YouTube, TikTok', 'Read automatically', pctHas(W, f => f.web.soc)]],
       gaps:'Sites are found by trying addresses made from the firm\u2019s name, so firms with unrelated domain names are missed. \u201CNot found\u201D can mean it\u2019s on a page we didn\u2019t read.',
       limits:'Read automatically: services reflect what a site names, not what a firm is good at, and naming an accreditation isn\u2019t proof of membership. Postcode matches are less certain than number matches.',
-      accWhy:`${pctOf(byNum, W.length)}% confirmed by company number; the rest by postcode and name.`, covWhy:`${pctHas(LIVE, f => f.web)}% of firms so far.`},
+      accWhy:`${pctOf(byNum, W.length)}% confirmed by company number${byCqc ? `, ${pctOf(byCqc, W.length)}% given by the CQC register` : ''}; the rest by postcode and name.`, covWhy:`${pctHas(LIVE, f => f.web)}% of firms so far.`},
+    ...(CQCM ? [(() => { const C = LIVE.filter(f => f.cqc), locs = C.reduce((s, f) => s + f.cqc.l.length, 0); return {s:'cqc-register', h:'CQC registrations', short:'CQC', kind:'Reported', acc:3, cov:2, records:locs, unit:'registered services', updated:d(CQCM.at), cadence:'Monthly; CQC publishes a new register on the 1st',
+      what:`Each ⟪firm⟫ registered with the Care Quality Commission in England, matched by company number: its CQC provider ID, phone and website, and each registered service with its kind, care home beds and latest overall rating.`,
+      source:[['Care Quality Commission: care directory with filters (HSCA active locations)', 'https://www.cqc.org.uk/about-us/transparency/using-cqc-data']], licence:'Open Government Licence v3.0',
+      fields:[['Provider ID', 'CQC\u2019s identifier for the registered provider', 'Reported', pctHas(LIVE, f => f.cqc)], ['Services', 'Each registered location: name, town, postcode and kind of service', 'Reported', pctHas(C, f => f.cqc.l.length)], ['Care home beds', 'Beds registered at each care home', 'Reported', pctHas(C, f => f.cqc.l.some(x => x[5]))], ['Latest rating', 'CQC\u2019s latest overall rating for each service', 'Reported', pctHas(C, f => f.cqc.l.some(x => x[6]))], ['Phone and website', 'As the provider gave them to CQC', 'Reported', pctHas(C, f => f.cqc.tel || f.cqc.web)]],
+      gaps:'England only: Wales, Scotland and Northern Ireland have their own regulators. Children\u2019s homes in England are registered with Ofsted, not CQC. Providers that didn\u2019t give CQC a company number aren\u2019t matched.',
+      limits:'Ratings are CQC\u2019s latest published rating, which can be several years old. Registered managers and other named people are left out.',
+      accWhy:'Taken as published by CQC, matched on company number.', covWhy:`${pctHas(LIVE, f => f.cqc)}% of ⟪firms⟫ are registered with CQC.`}; })()] : []),
     {s:'change-log', h:'Change log (market moves)', short:'Change log', kind:'Derived', acc:3, cov:2, records:EVENTS.length, unit:'changes logged', updated:d(SRC.companiesPulled), cadence:'Nightly and weekly, as each source refreshes',
       what:'Every change ⟪name⟫ sees between one pull and the next: new and closed firms, renames, status changes, office moves, owner changes, accounts filed, websites found, offices and ⟪yards⟫ added or removed, new services and accreditations named.',
       source:[['Comparisons of successive register, website and price reads', null]], licence:'Open Government Licence v3.0 for register data',
