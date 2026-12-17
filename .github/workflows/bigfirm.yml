@@ -1,0 +1,46 @@
+name: Large firm reports
+
+# Payment practices, gender pay gap and modern slavery statements, matched by company number (tools/bigfirm-pull.mjs).
+on:
+  schedule:
+    - cron: '41 6 5 * *'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: data
+  cancel-in-progress: false
+
+jobs:
+  bigfirm:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+        with: {ref: main}
+      - uses: actions/setup-node@v4
+        with: {node-version: 22}
+      - name: Download the registers
+        run: |
+          mkdir -p bigfirm
+          UA='OptixDataBot/1.0 (+https://optixapi.com)'
+          curl -fsSL --retry 4 --retry-delay 15 -A "$UA" -o bigfirm/payments.csv https://check-payment-practices.service.gov.uk/export/csv/ || echo "payment practices failed"
+          for y in $(seq 2017 $(( $(date +%Y) + 1 ))); do
+            curl -fsSL --retry 3 --retry-delay 10 -A "$UA" -o "bigfirm/gpg-$y.csv" "https://gender-pay-gap.service.gov.uk/viewing/download-data/$y" || rm -f "bigfirm/gpg-$y.csv"
+          done
+          for y in $(seq 2020 $(( $(date +%Y) + 1 ))); do
+            curl -fsSL --retry 3 --retry-delay 10 -A "$UA" -o "bigfirm/msr-$y.csv" "https://downloads.modern-slavery-statement-registry.service.gov.uk/publicdownloads/StatementSummaries$y.csv" || rm -f "bigfirm/msr-$y.csv"
+          done
+          ls -la bigfirm
+      - name: Match to firms
+        run: node tools/bigfirm-pull.mjs --dir bigfirm
+      - name: Commit
+        run: |
+          git config user.name "OptixData bot"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add sites/*/data/bigfirm.json
+          if git diff --cached --quiet; then echo "No changes"; exit 0; fi
+          git commit -m "Data: large firm reports $(date -u +%F)"
+          for i in 1 2 3 4 5; do git pull --rebase origin main && git push && exit 0; sleep 15; done; exit 1
