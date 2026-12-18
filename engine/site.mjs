@@ -1508,7 +1508,7 @@ function tendersPage() {
   const body = `<main class="hp bpg">${hero}
 <div class="wrap ins-w">
 <section class="card tnd-card" id="open"><header><h2 style="font-size:16px">Open to bids</h2><span class="mute" style="font-size:13px">${plural(T_OPEN.length, 'tender')}</span></header>${list}<p class="note">${T_NOTE}</p></section>
-<section class="card" id="next"><header><h2 style="font-size:16px">Recently awarded</h2></header><p>${gb(T_AWD.length)} ⟪sector⟫ contracts were awarded in the last 90 days. <a href="${L('tenders/awarded/')}">See who won them \u2192</a></p></section>
+<section class="card" id="next"><header><h2 style="font-size:16px">Recently awarded</h2></header><p>${plural(T_AWD.length, '⟪sector⟫ contract')} ${T_AWD.length === 1 ? 'was' : 'were'} awarded in the last 90 days. <a href="${L('tenders/awarded/')}">See who won them \u2192</a></p></section>
 </div></main>`;
   const side = ['Filters', sideList(L, p, 'Tenders', [['#open', 'Open to bids'], ['tenders/awarded/', 'Recently awarded']])];
   const ld = T_OPEN.length ? [{'@context':'https://schema.org', '@type':'ItemList', name:`Open UK ⟪sector⟫ tenders`, numberOfItems:T_OPEN.length, itemListElement:T_OPEN.slice(0, 50).map((t, i) => ({'@type':'ListItem', position:i + 1, name:t.title, url:t.url}))}] : [];
