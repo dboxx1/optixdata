@@ -108,8 +108,13 @@ const tRegion = (pc, txt) => { const a = (String(pc || '').toUpperCase().match(/
 const tCaps = x => /[a-z]/.test(x || '') ? x || '' : tc(x); // notices in capitals: written normally
 // text written all in capitals: in sentences
 const tSent = x => /[a-z]/.test(x || '') ? x || '' : String(x || '').toLowerCase().replace(/(^|[.!?]\s+|\n)([a-z])/g, (m, a, b) => a + b.toUpperCase());
+// buyers' names compared without punctuation, 'the' or 'limited'
+const bKey = s => String(s || '').toUpperCase().replace(/&/g, ' AND ').replace(/\b(THE|LIMITED|LTD)\b/g, ' ').replace(/[^A-Z0-9]+/g, '');
 // tenders still open and those closed in the last month (their pages stay up, marked closed and kept out of search)
-const T_ALL = TEND ? (TEND.open || []).map(r => ({id:r[0], src:r[1], pub:r[2], closes:r[3], title:tCaps(r[4]), buyer:tCaps(r[5]), value:r[6], region:tRegion(r[7], r[8]), url:r[9], desc:tSent(r[10]), more:r[11] || {}})) : [];
+const T_ROWS = TEND ? (TEND.open || []).map(r => ({id:r[0], src:r[1], pub:r[2], closes:r[3], title:tCaps(r[4]), buyer:tCaps(r[5]), value:r[6], region:tRegion(r[7], r[8]), url:r[9], desc:tSent(r[10]), more:r[11] || {}})) : [];
+// the same tender published twice (a second notice with the same title, buyer and closing date): the newer one only
+const tKey = t => bKey(t.title) + '|' + bKey(t.buyer) + '|' + t.closes.slice(0, 10);
+const T_ALL = (() => { const m = new Map(); for (const t of T_ROWS) { const o = m.get(tKey(t)); if (!o || t.pub > o.pub) m.set(tKey(t), t); } return T_ROWS.filter(t => m.get(tKey(t)) === t); })();
 const T_OPEN = T_ALL.filter(t => t.closes.slice(0, 10) >= ISO), T_CLOSED = T_ALL.filter(t => t.closes.slice(0, 10) < ISO);
 const T_AWD = TEND ? (TEND.awarded || []).map(r => ({id:r[0], src:r[1], date:r[2], title:tCaps(r[3]), buyer:tCaps(r[4]), value:r[5], winner:tCaps(r[6]), n:r[7], others:r[8], url:r[9], more:r[10] || {}})) : [];
 const T_ON = !!TEND && (T_OPEN.length + T_AWD.length > 0);
@@ -117,8 +122,6 @@ const T_ON = !!TEND && (T_OPEN.length + T_AWD.length > 0);
 const tSlug = (title, id) => { const a = slugify(title || 'tender'), b = a.length > 70 ? a.slice(0, 70).replace(/-[^-]*$/, '') : a; return (b || 'tender') + '-' + hash(String(id)).toString(36); };
 const tPath = t => `tenders/${tSlug(t.title, t.id)}/`, aPath = a => `tenders/awarded/${tSlug(a.title, a.id)}/`;
 const T_FILES = T_ON ? T_ALL.length + T_AWD.length : 0;
-// buyers' names compared without punctuation, 'the' or 'limited'
-const bKey = s => String(s || '').toUpperCase().replace(/&/g, ' AND ').replace(/\b(THE|LIMITED|LTD)\b/g, ' ').replace(/[^A-Z0-9]+/g, '');
 const regPath = r => `regions/${slugify(r)}/`;
 const kindOf = k => ({individual:'Person', 'corporate-entity':'Company', 'legal-person':'Legal person', 'super-secure':'Details protected'}[k] || null);
 const ctl = s => { const p = s.match(/(\d+)-to-(\d+)-percent/), r = p ? `${p[1]}\u2013${p[2]}%` : '';
