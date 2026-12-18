@@ -31,7 +31,9 @@ const log = (...a) => console.log(new Date().toISOString().slice(11, 19), ...a);
 const STATE_FILE = path.join(ROOT, 'state', 'contracts.json');
 const SRC = {
   cf: {start: '2015-01', url: (from, to) => `https://www.contractsfinder.service.gov.uk/Published/Notices/OCDS/Search?stages=award&limit=100&publishedFrom=${from}T00:00:00&publishedTo=${to}T00:00:00`},
-  ft: {start: '2021-01', url: (from, to) => `https://www.find-tender.service.gov.uk/api/1.0/ocdsReleasePackages?stages=award&limit=100&updatedFrom=${from}T00:00:00&updatedTo=${to}T00:00:00`},
+  // Find a Tender's stage filter finds only some award notices (most Procurement Act notices since Feb 2025 aren't
+  // matched by it), so it's read whole; releases without awards are passed over
+  ft: {start: '2021-01', url: (from, to) => `https://www.find-tender.service.gov.uk/api/1.0/ocdsReleasePackages?limit=100&updatedFrom=${from}T00:00:00&updatedTo=${to}T00:00:00`},
 };
 
 // ---------- our firms ----------
@@ -89,7 +91,8 @@ async function readWindow(src, from, to) {
     if (days(from, to) > 1) { const mid = addDays(from, Math.floor(days(from, to) / 2)); return (await readWindow(src, from, mid)) + (await readWindow(src, mid, to)); }
     log(`  ${src} ${from}: skipped (${e.message.slice(0, 80)}), ${rels} read before it failed`); skipped.push(`${src} ${from}`);
   }
-  if (rels >= CAP && days(from, to) > 1) {
+  // (only Contracts Finder stops at 1,200; Find a Tender pages on to the end)
+  if (src === 'cf' && rels >= CAP && days(from, to) > 1) {
     const mid = addDays(from, Math.floor(days(from, to) / 2));
     return (await readWindow(src, from, mid)) + (await readWindow(src, mid, to));
   }

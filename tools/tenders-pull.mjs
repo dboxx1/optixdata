@@ -32,7 +32,8 @@ const days = (a, b) => Math.round((Date.parse(b) - Date.parse(a)) / 864e5);
 const KEEP_AWARDS = 90, FIRST_TENDERS = 60;
 const URL_OF = {
   cf: (stage, from, to) => `https://www.contractsfinder.service.gov.uk/Published/Notices/OCDS/Search?stages=${stage}&limit=100&publishedFrom=${from}T00:00:00&publishedTo=${to}T00:00:00`,
-  ft: (stage, from, to) => `https://www.find-tender.service.gov.uk/api/1.0/ocdsReleasePackages?stages=${stage}&limit=100&updatedFrom=${from}T00:00:00&updatedTo=${to}T00:00:00`,
+  // Find a Tender's stage filter only finds a few older-style notices, so it's read whole and sorted by each release's tag
+  ft: (stage, from, to) => `https://www.find-tender.service.gov.uk/api/1.0/ocdsReleasePackages?limit=100&updatedFrom=${from}T00:00:00&updatedTo=${to}T00:00:00`,
 };
 const NOTICE = {
   cf: rel => 'https://www.contractsfinder.service.gov.uk/Notice/' + encodeURIComponent(String(rel.ocid || rel.id || '').replace(/^ocds-[a-z0-9]+-/, '').replace(/-\d+$/, '')),
@@ -57,13 +58,13 @@ log(`${all.length} sites: ${all.map(s => `${s.id} (${s.cpv.join(' ')})`).join(',
 // ---------- reading, a day at a time (Contracts Finder stops at 1,200 per search) ----------
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 async function getJson(url) {
-  for (let i = 0; i < 6; i++) {
+  for (let i = 0; i < 9; i++) {
     try {
       const r = await fetch(url, {headers: {'User-Agent': UA, Accept: 'application/json'}});
-      if (r.status === 429 || r.status >= 500) { await sleep(Math.min(60e3, 2000 * 2 ** i)); continue; }
+      if (r.status === 429 || r.status >= 500) { await sleep(Math.min(90e3, 3000 * 2 ** i)); continue; }
       if (!r.ok) throw new Error(`HTTP ${r.status}`);
       return await r.json();
-    } catch (e) { if (i === 5) throw e; await sleep(2000 * 2 ** i); }
+    } catch (e) { if (i === 8) throw e; await sleep(Math.min(90e3, 3000 * 2 ** i)); }
   }
   throw new Error(`gave up: ${url}`);
 }
@@ -75,7 +76,7 @@ async function readDay(src, stage, day, fn) {
       const j = await getJson(url);
       for (const rel of j.releases || []) { fn(rel, src); n++; }
       url = j.links && j.links.next && (j.releases || []).length ? j.links.next : null;
-      await sleep(250);
+      await sleep(400);
     }
   } catch (e) { log(`  ${src} ${stage} ${day}: skipped (${e.message.slice(0, 80)}) after ${n}`); skipped.push(`${src} ${stage} ${day}`); }
   return n;
@@ -163,7 +164,18 @@ if (args.includes('--probe')) {
 
 // ---------- read since the last run ----------
 const state = DRY ? {} : readJson(STATE_FILE, {});
-for (const src of ['cf', 'ft']) for (const [stage, fn, first] of [['tender', takeTender, FIRST_TENDERS], ['award', takeAward, KEEP_AWARDS]]) {
+// Find a Tender, read whole: each release goes by its tags
+const takeFt = (rel, src) => {
+  const tags = rel.tag || [];
+  if (tags.includes('tenderCancellation')) { for (const s of all) OUT[s.id].open.delete(rel.ocid); }
+  else if (tags.some(t => /^tender(Update|Amendment)?$/.test(t))) takeTender(rel, src);
+  if ((rel.awards || []).length) takeAward(rel, src);
+};
+const PASSES = [['cf', 'tender', takeTender, FIRST_TENDERS], ['cf', 'award', takeAward, KEEP_AWARDS], ['ft', 'all', takeFt, KEEP_AWARDS]];
+// days a previous run had to skip are read again first
+const retry = (state.skipped || []).map(x => x.split(' ')).filter(([src, stage, day]) => day >= addDays(TODAY, -KEEP_AWARDS) && PASSES.some(p => p[0] === src && p[1] === stage));
+for (const [src, stage, day] of retry) { const fn = PASSES.find(p => p[0] === src && p[1] === stage)[2]; log(`  again: ${src} ${stage} ${day}: ${await readDay(src, stage, day, fn)} notices`); }
+for (const [src, stage, fn, first] of PASSES) {
   const key = `${src}-${stage}`;
   // from the day after the last full day read (re-reading the last two days, which may have filled in since)
   let day = state[key] ? addDays(state[key], -1) : addDays(TODAY, -first);
