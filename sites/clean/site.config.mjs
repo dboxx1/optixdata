@@ -5,6 +5,8 @@ export default {
   id: 'clean', name: 'CleaningData', slug: 'cleaningdata', url: 'https://cleaningdata.uk', email: 'hello@cleaningdata.uk',
   optix: 'CleanOptix', optixUrl: 'https://cleanoptix.co.uk', color: '#06b6d4',
   live: false, // preview: noindex everywhere. Set true (and add the custom domain in Cloudflare) to go live
+  // public tenders in this industry, by CPV code prefix: cleaning and sanitation services (909)
+  cpv: ['909'],
 
   // building, window and specialist cleaning codes; "cleaning" names only with a cleaning or general services code (or none),
   // which keeps out dry cleaners and car valeters

@@ -5,6 +5,8 @@ export default {
   id: 'property', name: 'LettingsData', slug: 'lettingsdata', url: 'https://lettingsdata.uk', email: 'hello@lettingsdata.uk',
   optix: 'PropertyOptix', optixUrl: 'https://propertyoptix.co.uk', color: '#0d9488',
   live: true, // preview: noindex everywhere. Set true (and add the custom domain in Cloudflare) to go live
+  // public tenders in this industry, by CPV code prefix: real estate services (70)
+  cpv: ['70'],
 
   // real estate agencies by code; lettings and agent names only with an agency or property management code (or none),
   // which keeps out landlord and residents' management companies

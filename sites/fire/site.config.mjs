@@ -6,6 +6,8 @@ export default {
   id: 'fire', name: 'FireData', slug: 'firedata', url: 'https://firedata.uk', email: 'hello@firedata.uk',
   optix: 'FireOptix', optixUrl: 'https://fireoptix.co.uk', color: '#ea580c',
   live: true, // live since 17 Dec 2026: indexable on its own domain (thin firm and town pages stay noindex)
+  // public tenders in this industry, by CPV code prefix: firefighting and safety equipment (3511), fire alarms (3162), servicing firefighting equipment (504132), fire protection consultancy (713171), fire-prevention works (45343), fire alarm installation (453121), fire services (75251)
+  cpv: ['3511', '3162', '504132', '713171', '45343', '453121', '75251'],
 
   match: {
     sic: [],

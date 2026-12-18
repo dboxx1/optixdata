@@ -5,6 +5,8 @@ export default {
   id: 'waste', name: 'WasteData', slug: 'wastedata', url: 'https://wastedata.uk', email: 'hello@wastedata.uk',
   optix: 'WasteOptix', optixUrl: 'https://wasteoptix.co.uk', color: '#00c200',
   live: true, // live since 17 Dec 2026: indexable on its own domain (thin firm and town pages stay noindex)
+  // public tenders in this industry, by CPV code prefix: refuse and waste services (905)
+  cpv: ['905'],
 
   match: {
     sic: ['38110', '38120', '38210', '38220', '38320', '39000'],

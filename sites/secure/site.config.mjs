@@ -8,6 +8,8 @@ export default {
   id: 'secure', name: 'SecurityData', slug: 'securitydata', url: 'https://securitydata.uk', email: 'hello@securitydata.uk',
   optix: 'SecureOptix', optixUrl: 'https://secureoptix.co.uk', color: '#1e3a8a',
   live: true, // live since 17 Dec 2026: indexable on its own domain (thin firm and town pages stay noindex)
+  // public tenders in this industry, by CPV code prefix: security and guarding services (7971), repair of security equipment (5061), alarm installation (45312)
+  cpv: ['7971', '5061', '45312'],
 
   // private security by code; guarding names only with a security, staffing or general services code (or none),
   // which keeps out cyber security and IT firms

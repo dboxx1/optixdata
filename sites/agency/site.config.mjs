@@ -8,6 +8,8 @@ export default {
   id: 'agency', name: 'RecruiterData', slug: 'recruiterdata', url: 'https://recruiterdata.uk', email: 'hello@recruiterdata.uk',
   optix: 'AgencyOptix', optixUrl: 'https://agencyoptix.co.uk', color: '#a855f7',
   live: true, // live since 17 Dec 2026: indexable on its own domain (thin firm and town pages stay noindex)
+  // public tenders in this industry, by CPV code prefix: recruitment and supply of staff (796)
+  cpv: ['796'],
 
   // temporary staffing agencies by code, plus recruitment names with an agency or HR code (or none)
   match: {

@@ -7,6 +7,8 @@ export default {
   id: 'care', name: 'SocialCareData', slug: 'socialcaredata', url: 'https://socialcaredata.uk', email: 'hello@socialcaredata.uk',
   optix: 'CareOptix', optixUrl: 'https://careoptix.co.uk', color: '#2563EB',
   live: true, // live since 17 Dec 2026: indexable on its own domain (thin firm and town pages stay noindex)
+  // public tenders in this industry, by CPV code prefix: social work and care services (853)
+  cpv: ['853'],
 
   // who's in: residential care codes, plus names that say children's home or residential care (with a care code, or none)
   match: {

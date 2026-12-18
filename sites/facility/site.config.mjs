@@ -5,6 +5,8 @@ export default {
   id: 'facility', name: 'FacilitiesData', slug: 'facilitiesdata', url: 'https://facilitiesdata.uk', email: 'hello@facilitiesdata.uk',
   optix: 'FacilityOptix', optixUrl: 'https://facilityoptix.co.uk', color: '#b45309',
   live: true, // live since 17 Dec 2026: indexable on its own domain (thin firm and town pages stay noindex)
+  // public tenders in this industry, by CPV code prefix: building and facilities management (79993), repair and maintenance of building installations (507)
+  cpv: ['79993', '507'],
 
   match: {
     sic: ['81100'],

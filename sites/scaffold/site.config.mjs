@@ -10,6 +10,8 @@ export default {
   id: 'scaffold', name: 'ScaffoldData', slug: 'scaffolddata', url: 'https://scaffolddata.uk', email: 'hello@scaffolddata.uk',
   optix: 'ScaffoldOptix', optixUrl: 'https://scaffoldoptix.co.uk', color: '#ff5c00',
   live: true, // live since it moved here: indexable on its own domain (thin firm and town pages stay noindex)
+  // public tenders in this industry, by CPV code prefix: scaffolding work (452621) and scaffolding (4421231)
+  cpv: ['452621', '4421231'],
 
   match: {
     sic: ['43991'],

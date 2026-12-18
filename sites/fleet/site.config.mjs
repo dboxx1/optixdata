@@ -7,6 +7,8 @@ export default {
   id: 'fleet', name: 'HaulageData', slug: 'haulagedata', url: 'https://haulagedata.uk', email: 'hello@haulagedata.uk',
   optix: 'FleetOptix', optixUrl: 'https://fleetoptix.co.uk', color: '#0437F2',
   live: false, // preview: noindex everywhere. Set true (and add the custom domain in Cloudflare) to go live
+  // public tenders in this industry, by CPV code prefix: road transport (601), cargo handling and storage (631), courier services (6412)
+  cpv: ['601', '631', '6412'],
 
   match: {
     sic: ['49410', '49420'],
