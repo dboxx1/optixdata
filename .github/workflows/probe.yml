@@ -11,6 +11,9 @@ on:
       firms:
         description: Only these company numbers, comma-separated
         default: ''
+      tenders:
+        description: Count tender notices for this day (YYYY-MM-DD) instead
+        default: ''
 
 jobs:
   probe:
@@ -22,6 +25,7 @@ jobs:
       - uses: actions/setup-node@v4
         with: {node-version: 22}
       - name: Environment Agency enforcement register
+        if: ${{ inputs.tenders == '' }}
         run: |
           UA='OptixDataBot/1.0 (+https://optixapi.com)'
           B=https://environment.data.gov.uk/public-register
@@ -31,7 +35,11 @@ jobs:
                    "$B/enforcement-action/registration.csv?_limit=3" "$B/enforcement-action.json?_limit=2" "$B/api/enforcement-action.json?_limit=2"; do
             echo "=== $u"; curl -sSL -A "$UA" -w '\nHTTP %{http_code}\n' "$u" | head -c 3000; echo
           done
+      - name: Tender notices for one day
+        if: ${{ inputs.tenders != '' }}
+        run: node tools/tenders-pull.mjs --probe "${{ inputs.tenders }}"
       - name: Accounts tags
+        if: ${{ inputs.tenders == '' }}
         env:
           CH_API_KEY_PROBE: ${{ secrets.CH_API_KEY_WASTE || secrets.CH_API_KEY }}
         run: node tools/probe-accounts.mjs --max "${{ inputs.max || '160' }}" ${{ inputs.firms && format('--firms {0}', inputs.firms) || '' }}

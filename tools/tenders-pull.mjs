@@ -147,6 +147,20 @@ function takeAward(rel, src) {
   }
 }
 
+// ---------- --probe DAY: how many notices each search gives for one day (to check the reading) ----------
+if (args.includes('--probe')) {
+  const day = args[args.indexOf('--probe') + 1];
+  for (const [src, q] of [['cf', 'stages=tender'], ['cf', 'stages=planning'], ['cf', 'stages=award'], ['cf', ''], ['ft', 'stages=tender'], ['ft', 'stages=planning'], ['ft', 'stages=award'], ['ft', '']]) {
+    let url = src === 'cf' ? `https://www.contractsfinder.service.gov.uk/Published/Notices/OCDS/Search?${q}&limit=100&publishedFrom=${day}T00:00:00&publishedTo=${addDays(day, 1)}T00:00:00`
+      : `https://www.find-tender.service.gov.uk/api/1.0/ocdsReleasePackages?${q}&limit=100&updatedFrom=${day}T00:00:00&updatedTo=${addDays(day, 1)}T00:00:00`;
+    let n = 0, pages = 0; const tags = {};
+    try { while (url && pages < 30) { const j = await getJson(url); pages++; for (const r of j.releases || []) { n++; for (const t of r.tag || []) tags[t] = (tags[t] || 0) + 1; } url = j.links && j.links.next && (j.releases || []).length ? j.links.next : null; await sleep(300); } }
+    catch (e) { log(src, q, 'error', e.message); }
+    log(src, q || '(no stage)', `${n} releases in ${pages} pages`, JSON.stringify(tags));
+  }
+  process.exit(0);
+}
+
 // ---------- read since the last run ----------
 const state = DRY ? {} : readJson(STATE_FILE, {});
 for (const src of ['cf', 'ft']) for (const [stage, fn, first] of [['tender', takeTender, FIRST_TENDERS], ['award', takeAward, KEEP_AWARDS]]) {
