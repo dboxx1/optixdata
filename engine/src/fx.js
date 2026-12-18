@@ -74,7 +74,7 @@
     const offices = wk['Offices listed'] ? txt(wk['Offices listed']) : '';
     const coNum = co['Company number'] ? co['Company number'].innerHTML : esc(C.n);
     const regName = reg[0], regBtn = 'Check ' + regName;
-    const side = {}; $$('.side > section').forEach(s => { const h = txt($('h2', s)); if (/^Before you/.test(h)) side.tips = s; else if (/^Same address/.test(h)) side.same = s; else if (/^⟪Pros⟫ in/.test(h)) side.town = s; else if (/^Run /.test(h)) side.optix = s; });
+    const side = {}; $$('.side > section').forEach(s => { const h = txt($('h2', s)); if (/^Before you/.test(h)) side.tips = s; else if (/^Same address/.test(h)) side.same = s; else if (/^Open tenders/.test(h)) side.tend = s; else if (/^⟪Pros⟫ in/.test(h)) side.town = s; else if (/^Run /.test(h)) side.optix = s; });
     const related = sec('related'), pn = $('nav.pn');
     const town = C.town || '', townLink = C.townUrl ? `<a href="${esc(C.townUrl)}">${esc(town)}</a>` : esc(town);
 
@@ -230,7 +230,7 @@
     const tabsHtml = `<nav class="fxtabs" aria-label="On this page"><div class="fxw">${tabs.map(([id, l]) => `<a href="#${id}">${l}</a>`).join('')}</div></nav>`;
     const sameHtml = side.same ? card(side.same) : '';
     const tipsHtml = side.tips ? card(side.tips) : '';
-    const consumer = `<div class="fxw fxgrid"><div class="fxcol">${insolvent ? card(sec('insolvency')) : scoreHtml}${card(sec('overview'))}${insolvent ? '' : card(sec('insolvency'))}${card(sec('score'))}${card(sec('cqc'))}${card(sec('ofsted'))}${card(sec('licence'))}${card(sec('hse'))}${card(sec('ea'))}${card(sec('contracts'))}${card(sec('web'))}${card(sec('regulator'))}</div><aside class="fxrail">${contact}${tipsHtml}${insolvent ? '' : law}${sameHtml}</aside></div>`;
+    const consumer = `<div class="fxw fxgrid"><div class="fxcol">${insolvent ? card(sec('insolvency')) : scoreHtml}${card(sec('overview'))}${insolvent ? '' : card(sec('insolvency'))}${card(sec('score'))}${card(sec('cqc'))}${card(sec('ofsted'))}${card(sec('licence'))}${card(sec('hse'))}${card(sec('ea'))}${card(sec('contracts'))}${card(sec('web'))}${card(sec('regulator'))}</div><aside class="fxrail">${contact}${tipsHtml}${side.tend ? card(side.tend) : ''}${insolvent ? '' : law}${sameHtml}</aside></div>`;
     const analyst = `<div class="fxw fxan"><div class="fxsh"><p class="fxk">For analysts and researchers</p><h2>Company data and market position</h2></div>${insolvent ? '' : market}${card(sec('money'))}${card(sec('pay'))}${card(sec('charges'))}${card(sec('carbon'))}${card(sec('directors'))}${card(sec('owners'))}${card(sec('company'))}${card(sec('history'))}</div>`;
     const tail = `<div class="fxw fxtail">${card(sec('faq'))}${dataHtml}${topHtml}${relHtml}${pnHtml}</div>`;
     const bar2 = `<div class="fxmbar">${webUrl ? `<a class="fxbtn pri" href="${esc(webUrl)}" rel="nofollow noopener" target="_blank">Visit website</a>` : ''}<a class="fxbtn${webUrl ? '' : ' pri'}" href="${esc(regUrl)}" rel="noopener" target="_blank">Check ${esc(regName)}</a></div>`;

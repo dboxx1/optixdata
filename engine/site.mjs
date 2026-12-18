@@ -48,6 +48,8 @@ const OFSD = fs.existsSync('data/ofsted.json') ? read('data/ofsted.json') : {}, 
 // HSE enforcement notices (tools/hse-pull.mjs): {n: [[notice no, type, date, local authority, activity]]}
 const HSED = fs.existsSync('data/hse.json') ? read('data/hse.json') : {}, HSEM = HSED['~'] || null;
 const EAD = fs.existsSync('data/ea.json') ? read('data/ea.json') : {}, EAM = EAD['~'] || null;
+// public tenders in this industry (tools/tenders-pull.mjs): open now, and awarded in the last 90 days
+const TEND = fs.existsSync('data/tenders.json') ? read('data/tenders.json') : null;
 const CONTD = fs.existsSync('data/contracts.json') ? read('data/contracts.json') : {}, CONT_ON = Object.keys(CONTD).length > 0;
 const SNAPS = fs.existsSync('data/snapshots') ? fs.readdirSync('data/snapshots').filter(f => /^\d{4}-\d{2}\.json$/.test(f)).sort().map(f => read('data/snapshots/' + f)) : [];
 const NOW = new Date((SRC.companiesPulled || new Date().toISOString()).slice(0, 10) + 'T12:00:00Z');
@@ -96,6 +98,17 @@ const REGION_PC = {London:'E EC N NW SE SW W WC BR CR EN HA IG RM SM TW UB', 'So
 const PC2REG = {}; for (const [r, v] of Object.entries(REGION_PC)) for (const a of v.split(' ')) PC2REG[a] = r;
 const REGIONS = ['London', 'South East', 'East of England', 'South West', 'West Midlands', 'East Midlands', 'Yorkshire and the Humber', 'North West', 'North East', 'Wales', 'Scotland', 'Northern Ireland'];
 const regionOf = (nation, pc, town) => nation !== 'England' ? nation : /^london$/i.test(town) ? 'London' : PC2REG[(pc.match(/^[A-Z]{1,2}(?=\d)/) || [''])[0]] || null;
+const NATION_PC = {Scotland:'AB DD DG EH FK G HS IV KA KW KY ML PA PH TD ZE', Wales:'CF LD LL NP SA', 'Northern Ireland':'BT'};
+const NUTS1 = {UKC:'North East', UKD:'North West', UKE:'Yorkshire and the Humber', UKF:'East Midlands', UKG:'West Midlands', UKH:'East of England', UKI:'London', UKJ:'South East', UKK:'South West', UKL:'Wales', UKM:'Scotland', UKN:'Northern Ireland'};
+const tRegion = (pc, txt) => { const a = (String(pc || '').toUpperCase().match(/^[A-Z]{1,2}(?=\d)/) || [''])[0];
+  for (const [n, v] of Object.entries(NATION_PC)) if (a && v.split(' ').includes(a)) return n;
+  if (a && PC2REG[a]) return PC2REG[a];
+  const t = String(txt || '').trim(); const nuts = t.toUpperCase().match(/^UK[C-N]/); if (nuts) return NUTS1[nuts[0]];
+  return REGIONS.find(r => r.toLowerCase() === t.toLowerCase()) || null; };
+const tCaps = x => /[a-z]/.test(x || '') ? x || '' : tc(x); // notices in capitals: written normally
+const T_OPEN = TEND ? (TEND.open || []).map(r => ({id:r[0], src:r[1], pub:r[2], closes:r[3], title:tCaps(r[4]), buyer:tCaps(r[5]), value:r[6], region:tRegion(r[7], r[8]), url:r[9], desc:r[10] || ''})).filter(t => t.closes.slice(0, 10) >= ISO) : [];
+const T_AWD = TEND ? (TEND.awarded || []).map(r => ({id:r[0], src:r[1], date:r[2], title:tCaps(r[3]), buyer:tCaps(r[4]), value:r[5], winner:tCaps(r[6]), n:r[7], others:r[8], url:r[9]})) : [];
+const T_ON = !!TEND && (T_OPEN.length + T_AWD.length > 0);
 const regPath = r => `regions/${slugify(r)}/`;
 const kindOf = k => ({individual:'Person', 'corporate-entity':'Company', 'legal-person':'Legal person', 'super-secure':'Details protected'}[k] || null);
 const ctl = s => { const p = s.match(/(\d+)-to-(\d+)-percent/), r = p ? `${p[1]}\u2013${p[2]}%` : '';
@@ -344,6 +357,7 @@ const MENU = [
   ['regions/', 'regions', 'map', 'Regions', 'Regions and towns'],
   ['rankings/', 'rankings', 'podium', 'Rankings', 'Rankings'],
   ['changes/', 'changes', 'pulse', 'Market moves', 'Market moves'],
+  ...(T_ON ? [['tenders/', 'tenders', 'doc', 'Tenders', 'Open tenders']] : []),
   ['index/', 'index', 'doc', 'Index', '⟪indexTitle⟫'],
   ['api/', 'api', 'code', 'API & MCP', 'API and MCP'],
 ];
@@ -385,7 +399,7 @@ const dashSide = (L, p) => {
   return `<a class="dback" href="${L('')}"><span aria-hidden="true">\u2039</span> Home</a>
 <nav class="sgrp dg" aria-label="Overview"><div class="sgh">Overview</div>${a('insights/', 'Dashboard', null, 'chart')}${a('regions/', 'Regional intelligence', null, 'map')}${sub(p.startsWith('regions/'), REG_ON.map(r => [regPath(r), r, gb(REGF[r].length)]))}${a('index/', '⟪Sector⟫ Market Index', null, 'doc')}${sub(p.startsWith('index/'), EDITIONS.map(m => [idxPath(m), mLabel(m), idxOf(m)]))}</nav>
 <nav class="sgrp dg" aria-label="Directory"><div class="sgh">Directory</div>${a('directory/', '⟪Firms⟫', gb(LIVE.length), 'grid')}${a('⟪townslug⟫/', 'Towns', gb(TOWN_LIST.filter(([, l]) => l.length >= TOWN_MIN).length), 'pin')}${a('explorer/', 'Data Explorer', null, 'filter')}</nav>
-<nav class="sgrp dg" aria-label="Data intelligence"><div class="sgh">Data intelligence</div>${CFG.calc ? a('calculator/', 'Cost calculator', null, 'calc') : ''}${a('changes/', 'Market trends', null, 'pulse')}${a('rankings/', 'Rankings', null, 'podium')}${a('explorer/?view=compare', 'Compare firms', null, 'cmp')}</nav>
+<nav class="sgrp dg" aria-label="Data intelligence"><div class="sgh">Data intelligence</div>${CFG.calc ? a('calculator/', 'Cost calculator', null, 'calc') : ''}${a('changes/', 'Market trends', null, 'pulse')}${T_ON ? a('tenders/', 'Open tenders', T_OPEN.length ? gb(T_OPEN.length) : null, 'doc') + a('tenders/awarded/', 'Recently awarded', null, 'podium') : ''}${a('rankings/', 'Rankings', null, 'podium')}${a('explorer/?view=compare', 'Compare firms', null, 'cmp')}</nav>
 <nav class="sgrp dg" aria-label="Research tools"><div class="sgh">Research tools</div>${a('data/', 'Datasets', String(DATASETS.length), 'db')}${a('api/', 'API & MCP', null, 'code')}${a('about/', 'About the data', null, 'info')}</nav>
 <div class="dsoon"><div class="sgh">Coming soon</div><span>Ask ${NAME} AI</span><span>⟪soonData⟫</span><span>Saved research and alerts</span></div>`;
 };
@@ -401,7 +415,7 @@ const SEARCH_ICON = '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="t
 const SECTIONS = [
   ['Overview', [['insights/', 'Dashboard'], ['regions/', 'Regions']]],
   ['Directory', [['directory/', '⟪Firms⟫'], ['⟪townslug⟫/', 'Towns'], ['explorer/', 'Data Explorer'], ['explorer/?view=compare', 'Compare firms']]],
-  ['Intelligence', [...(CFG.calc ? [['calculator/', 'Cost calculator']] : []), ['changes/', 'Market moves'], ['consolidation/', 'Consolidation'], ['borrowing/', 'Borrowing'], ['rankings/', 'Rankings']]],
+  ['Intelligence', [...(CFG.calc ? [['calculator/', 'Cost calculator']] : []), ['changes/', 'Market moves'], ...(T_ON ? [['tenders/', 'Open tenders'], ['tenders/awarded/', 'Recently awarded']] : []), ['consolidation/', 'Consolidation'], ['borrowing/', 'Borrowing'], ['rankings/', 'Rankings']]],
   ['Research', [['index/', '⟪Sector⟫ Market Index']]],
   ['Data', [['data/', 'Datasets'], ['api/', 'API & MCP'], ['about/', 'About the data']]],
 ];
@@ -748,6 +762,7 @@ function home() {
 <dl class="h2stats hst4 xfr">${homeStats().map(([v, t, u]) => `<div><dt>${t}</dt><dd><a href="${L(u)}">${v}</a></dd></div>`).join('')}</dl>
 </div></section>
 ${logoFirms.length >= 4 ? `<section class="hlogos" aria-label="Some of the largest firms on the register"><div class="wrap"><p class="eyb">// Among ${gb(LIVE.length)} firms on the register //</p><div class="hlg xfr">${logoFirms.map(f => `<a href="${firmHref(f, L)}" title="${esc(f.nm)}"><img src="${esc(f.web.logo)}" class="lt-${logoTone(f.web)}" alt="${esc(f.nm)}" loading="lazy" decoding="async" referrerpolicy="no-referrer" onerror="this.replaceWith(Object.assign(document.createElement('b'),{textContent:this.alt}))"></a>`).join('')}</div></div></section>` : ''}
+${tendersStrip(L)}
 ${homeCards(L)}`;
   const ld = [{'@context':'https://schema.org', '@type':'WebSite', description:'Directory of UK ⟪firms⟫ built from the Companies House register.', potentialAction:{'@type':'SearchAction', target:{'@type':'EntryPoint', urlTemplate:SITE + '/search/?q={search_term_string}'}, 'query-input':'required name=search_term_string'}}];
   return page({p:'', depth, site:true, title:`${NAME}: search every UK ⟪firm⟫ and the ⟪sector⟫ market`, desc:`${gb(LIVE.length)} UK ⟪firms⟫ from Companies House: who owns them, how long they’ve traded, whether filings are on time, and six checks for each.`, active:'home', body, ld, scripts:`<script src="${L('assets/home.js')}"></script>`});
@@ -1155,6 +1170,7 @@ function firmPage(f) {
   const sameAddr = (f.pc ? BY_PC.get(f.pc) || [] : []).filter(x => x !== f && x.addr[0] === f.addr[0]).slice(0, 6);
   const side = [
     `<section class="card"><header><h2 style="font-size:16px">Before you ⟪hire⟫ ⟪a_pro⟫</h2></header><ul class="tips">${R('⟪tipsFirm⟫', f.nation)}</ul>${CFG.calc ? `<p class="note"><a href="${L('calculator/')}">⟪calcCardH⟫</a></p>` : ''}</section>`,
+    (() => { const n = f.region ? T_OPEN.filter(t => t.region === f.region).length : 0; return n ? `<section class="card"><header><h2 style="font-size:16px">Open tenders in ${esc(f.region)}</h2></header><p>${plural(n, 'public sector ⟪sector⟫ tender')} ${n === 1 ? 'is' : 'are'} open to bids in ${esc(f.region)} now.</p><p class="note"><a href="${L('tenders/')}?r=${encodeURIComponent(f.region)}">See the tenders \u2192</a></p></section>` : ''; })(),
     sameAddr.length ? `<section class="card"><header><h2 style="font-size:16px">Same address</h2></header><p>Other firms registered at this office:</p><div class="chips" style="padding-top:0">${sameAddr.map(x => firmHref(x, L) ? `<a class="chip" href="${firmHref(x, L)}">${esc(x.nm)}</a>` : `<span class="chip">${esc(x.nm)}</span>`).join('')}</div></section>` : '',
     f.town && TOWN_PAGED.has(f.town) ? `<section class="card"><header><h2 style="font-size:16px">⟪Pros⟫ in ${esc(f.town)}</h2></header><p>${gb(TOWNS[f.town].length)} ⟪firms⟫ have a registered office in ${esc(f.town)}. <a href="${L(townPath(f.town))}">See them all</a></p></section>` : '',
     PROMO ? `<section class="card"><header><h2 style="font-size:16px">Run ${esc(f.nm)}?</h2></header><p>⟪optixFirmP⟫, from the team behind ${NAME}. <a href="${OPTIX}/?utm_source=⟪slug⟫&amp;utm_medium=referral&amp;utm_campaign=firm">See ⟪optix⟫ \u2197</a></p></section>` : '',
@@ -1471,6 +1487,63 @@ ${top}
     scripts: det.length ? `<script>window.TR=${JSON.stringify({data:L('assets/trends.json'), types:{g:'New charges', q:'Charges satisfied'}, chart:'Charges', unit:'charges', one:'charge', who:'g', whoUnit:['firm', 'firms'], none:'No new charges in this range.', kpis:[['New charges', ['g']], ['Charges satisfied', ['q']], ['Different lenders', ['g'], 'buyers'], ['Firms with an outstanding charge', null, null, gb(withC.length), `${pctOf(withC.length, LIVE.length)}% of all firms`]]}).replace(/</g, '\\u003c')}</script><script src="${L('assets/trends.js')}"></script><script src="${L('assets/home.js')}"></script>` : `<script src="${L('assets/home.js')}"></script>`});
 }
 
+// ---------- public tenders: open now, and recently awarded ----------
+const T_SRC = {cf:'Contracts Finder', ft:'Find a Tender'};
+const tDays = d => Math.ceil((Date.parse(d.length > 10 ? d + ':00Z' : d + 'T23:59:00Z') - NOW.getTime()) / 864e5);
+const tCloses = t => { const n = tDays(t.closes); return `Closes ${shortD(t.closes.slice(0, 10))}${n <= 0 ? ' (today)' : n === 1 ? ' (tomorrow)' : n <= 14 ? ` (${n} days)` : ''}`; };
+const T_NOTE = `From the UK government\u2019s two official notice services, read every morning: Contracts Finder (contracts in England worth more than about \u00A312,000) and Find a Tender (higher-value contracts across the UK). Picked by the industry codes (CPV) on each notice. Lower-value contracts in Scotland, Wales and Northern Ireland are on Public Contracts Scotland, Sell2Wales and eTendersNI. Contains public sector information licensed under the Open Government Licence v3.0.`;
+const tItem = (t, L) => `<li data-r="${esc(t.region || 'Other')}"><div class="tnd-top"><a class="tnd-t" href="${esc(t.url)}" rel="nofollow noopener" target="_blank">${esc(t.title || 'Untitled notice')}</a>${t.value ? `<span class="tnd-v">${money(t.value)}</span>` : ''}</div>
+<p class="tnd-m">${[esc(t.buyer), t.region ? esc(t.region) : '', `<span class="tnd-c${tDays(t.closes) <= 7 ? ' soon' : ''}">${tCloses(t)}</span>`, `<span class="mute">${T_SRC[t.src]}</span>`].filter(Boolean).join(' \u00B7 ')}</p>${t.desc ? `<p class="tnd-d">${esc(t.desc.length > 300 ? t.desc.slice(0, 297).replace(/\s+\S*$/, '') + '\u2026' : t.desc)}</p>` : ''}</li>`;
+function tendersPage() {
+  const depth = 1, L = linker(depth), p = 'tenders/';
+  const week = T_OPEN.filter(t => tDays(t.closes) <= 7).length, fresh = T_OPEN.filter(t => t.pub >= new Date(NOW.getTime() - 7 * 864e5).toISOString().slice(0, 10)).length;
+  const val = T_OPEN.reduce((a, t) => a + (t.value || 0), 0);
+  const regs = REGIONS.map(r => [r, T_OPEN.filter(t => t.region === r).length]).filter(x => x[1]);
+  const other = T_OPEN.filter(t => !t.region).length;
+  const chips = `<div class="tnd-f" role="group" aria-label="Filter by region"><button type="button" class="on" data-f="">All <b>${gb(T_OPEN.length)}</b></button>${regs.map(([r, n]) => `<button type="button" data-f="${esc(r)}">${esc(r)} <b>${gb(n)}</b></button>`).join('')}${other ? `<button type="button" data-f="Other">UK-wide or not given <b>${gb(other)}</b></button>` : ''}</div>`;
+  const hero = phero({dash:1, kicker:'Tenders', h1:'Open UK ⟪sector⟫ tenders', lede:`Public sector contracts for ⟪firms⟫ that are open to bids now, soonest closing first, with a link to apply on the government\u2019s own site. Updated every morning.`,
+    stats:[[gb(T_OPEN.length), 'Open now'], [gb(week), 'Closing in 7 days'], [gb(fresh), 'Published in the last 7 days'], ...(val ? [[money(val), 'Combined value, where given']] : [])]});
+  const list = T_OPEN.length ? `${chips}<ol class="tnd" id="tnd">${T_OPEN.map(t => tItem(t, L)).join('')}</ol><p class="tnd-none mute" id="tndn" hidden>No open tenders in this region right now.</p>`
+    : `<p class="tnd-empty">No ⟪sector⟫ tenders are open right now. New ones are added every morning; meanwhile, see <a href="${L('tenders/awarded/')}">who won what in the last 90 days</a>.</p>`;
+  const body = `<main class="hp bpg">${hero}
+<div class="wrap ins-w">
+<section class="card tnd-card" id="open"><header><h2 style="font-size:16px">Open to bids</h2><span class="mute" style="font-size:13px">${plural(T_OPEN.length, 'tender')}</span></header>${list}<p class="note">${T_NOTE}</p></section>
+<section class="card" id="next"><header><h2 style="font-size:16px">Recently awarded</h2></header><p>${gb(T_AWD.length)} ⟪sector⟫ contracts were awarded in the last 90 days. <a href="${L('tenders/awarded/')}">See who won them \u2192</a></p></section>
+</div></main>`;
+  const side = ['Filters', sideList(L, p, 'Tenders', [['#open', 'Open to bids'], ['tenders/awarded/', 'Recently awarded']])];
+  const ld = T_OPEN.length ? [{'@context':'https://schema.org', '@type':'ItemList', name:`Open UK ⟪sector⟫ tenders`, numberOfItems:T_OPEN.length, itemListElement:T_OPEN.slice(0, 50).map((t, i) => ({'@type':'ListItem', position:i + 1, name:t.title, url:t.url}))}] : [];
+  return page({dash:true, side, p, depth, title:`Open UK ⟪sector⟫ tenders and public contracts`, desc:`${plural(T_OPEN.length, 'open ⟪sector⟫ tender')} from UK councils, the NHS and other public buyers, with closing dates, values and links to apply. Updated every morning.`, active:'tenders', body, ld, crumbs:[['Open tenders']],
+    scripts:`<script>(()=>{const f=document.querySelector('.tnd-f'),l=document.getElementById('tnd'),n=document.getElementById('tndn');if(!f||!l)return;const set=r=>{let c=0;for(const li of l.children){const on=!r||li.dataset.r===r;li.hidden=!on;if(on)c++;}for(const b of f.querySelectorAll('button'))b.classList.toggle('on',b.dataset.f===r);n.hidden=c>0;};f.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;set(b.dataset.f);const u=new URL(location);b.dataset.f?u.searchParams.set('r',b.dataset.f):u.searchParams.delete('r');history.replaceState(null,'',u);});const r=new URLSearchParams(location.search).get('r');if(r&&f.querySelector('[data-f="'+CSS.escape(r)+'"]'))set(r);})();</script>`});
+}
+function awardedPage() {
+  const depth = 2, L = linker(depth), p = 'tenders/awarded/';
+  const ours = T_AWD.filter(a => a.n && BYN[a.n]);
+  const solo = T_AWD.filter(a => !a.others && a.value);
+  const val = solo.reduce((t, a) => t + a.value, 0);
+  const buyers = Object.entries(T_AWD.reduce((m, a) => (m[a.buyer] = (m[a.buyer] || 0) + 1, m), {})).filter(([b]) => b).sort((a, z) => z[1] - a[1]).slice(0, 10);
+  const wins = {}; for (const a of T_AWD) { const k = a.n && BYN[a.n] ? 'n:' + a.n : 'w:' + a.winner.toUpperCase(); (wins[k] ||= {a, c:0}).c++; }
+  const top = Object.values(wins).filter(w => w.a.winner).sort((a, z) => z.c - a.c).slice(0, 10);
+  const who = a => a.n && BYN[a.n] ? fname(BYN[a.n], L) : esc(a.winner);
+  const row = a => `<tr><td>${esc(shortD(a.date))}</td><td><a href="${esc(a.url)}" rel="nofollow noopener" target="_blank">${esc(a.title || 'Untitled notice')}</a></td><td>${esc(a.buyer)}</td><td>${who(a)}${a.others ? ` <span class="mute">and ${plural(a.others, 'other')}</span>` : ''}</td><td class="num">${a.value ? money(a.value) + (a.others ? ' <span class="mute">shared</span>' : '') : '<span class="mute">\u2014</span>'}</td></tr>`;
+  const hero = phero({dash:1, kicker:'Tenders', h1:'Recently awarded UK ⟪sector⟫ contracts', lede:`Who won what in the last 90 days: public sector ⟪sector⟫ contracts, the buyers, the winners and the values, newest first. Winners link to their page where they\u2019re in the directory.`,
+    stats:[[gb(T_AWD.length), 'Contracts awarded'], ...(val ? [[money(val), 'Value won by a single firm']] : []), [gb(new Set(T_AWD.map(a => a.buyer)).size), 'Public buyers'], [gb(new Set(ours.map(a => a.n)).size), 'Winners in the directory']]});
+  const cards = [buyers.length ? ins('buyers', 'Buyers', 'Who\u2019s buying', 'Public bodies awarding the most ⟪sector⟫ contracts in the last 90 days.', barRows(buyers.map(([b, c]) => [b, c, null, gb(c)])), '') : '',
+    top.length ? ins('winners', 'Winners', 'Who\u2019s winning', 'Suppliers named on the most awards in the last 90 days.', barRows(top.map(w => w.a.n && BYN[w.a.n] ? [BYN[w.a.n].nm, w.c, firmHref(BYN[w.a.n], L), gb(w.c)] : [w.a.winner, w.c, null, gb(w.c)])), 'A framework or shared lot names several suppliers; each is counted.') : ''].filter(Boolean);
+  const body = `<main class="hp bpg">${hero}
+<div class="wrap ins-w">
+${cards.length ? `<div class="insg">${cards.join('')}</div>` : ''}
+<section class="card" id="list"><header><h2 style="font-size:16px">Contracts awarded in the last 90 days</h2><span class="mute" style="font-size:13px">${plural(T_AWD.length, 'award')}</span></header>${T_AWD.length ? `<div class="tblw"><table class="tbl lawt cont"><thead><tr><th scope="col">Date</th><th scope="col">Contract</th><th scope="col">Buyer</th><th scope="col">Winner</th><th scope="col">Value</th></tr></thead><tbody>${T_AWD.slice(0, 600).map(row).join('')}</tbody></table></div>` : '<p>No awards in the last 90 days.</p>'}<p class="note">${T_NOTE} A value marked shared is for every supplier on that award together.</p></section>
+<section class="card"><header><h2 style="font-size:16px">Open to bids now</h2></header><p>${plural(T_OPEN.length, 'open ⟪sector⟫ tender')}. <a href="${L('tenders/')}">See the open tenders \u2192</a></p></section>
+</div></main>`;
+  const side = ['Filters', sideList(L, p, 'Tenders', [['tenders/', 'Open to bids'], ['#list', 'Recently awarded']])];
+  return page({dash:true, side, p, depth, title:`Recently awarded UK ⟪sector⟫ contracts: buyers and winners`, desc:`${plural(T_AWD.length, '⟪sector⟫ contract')} awarded by UK public bodies in the last 90 days: who bought, who won and for how much.`, active:'tenders', body, crumbs:[['Open tenders', L('tenders/')], ['Recently awarded']]});
+}
+// a strip for the home page: the newest open tenders
+const tendersStrip = L => {
+  if (!T_OPEN.length) return '';
+  const pick = [...T_OPEN].sort((a, z) => z.pub.localeCompare(a.pub) || a.closes.localeCompare(z.closes)).slice(0, 4);
+  return `<section class="hsec tnd-home"><div class="wrap"><div class="tnd-hh"><h2>Open ⟪sector⟫ tenders</h2><a href="${L('tenders/')}">All ${gb(T_OPEN.length)} open tenders \u2192</a></div><ol class="tnd tnd-g">${pick.map(t => tItem(t, L)).join('')}</ol></div></section>`;
+};
 // ---------- API & MCP ----------
 function apiPage() {
   const depth = 1, L = linker(depth);
@@ -1889,6 +1962,7 @@ for (const r of REG_ON) put(regPath(r) + 'index.html', regionPage(r));
 put('rankings/index.html', rankingsPage());
 put('consolidation/index.html', ownershipPage());
 put('borrowing/index.html', borrowingPage());
+if (T_ON) { put('tenders/index.html', tendersPage()); put('tenders/awarded/index.html', awardedPage()); }
 if (CFG.calc) put('calculator/index.html', calculatorPage());
 put('api/index.html', apiPage());
 for (const m of EDITIONS) put(idxPath(m) + 'index.html', indexPage(m));
@@ -1912,7 +1986,7 @@ for (const t of TOWN_PAGED) put(townPath(t) + 'index.html', townPage(t));
   await fxPool(firms); }
 if (MODE === 'prod') {
   for (const f of F) if (hasPage(f) && hasBadge(f)) { const a = {brand:f.nm, sc:f.sc, min:BADGE_MIN, month:BADGE_MONTH}; put('badge/' + f.slug + '.svg', badgeBar(a)); put('badge/' + f.slug + '-seal.svg', badgeSeal(a)); }
-  const urls = ['', 'directory/', 'insights/', ...(CFG.calc ? ['calculator/'] : []), 'regions/', ...REG_ON.map(regPath), 'rankings/', 'consolidation/', 'borrowing/', ...EDITIONS.map(idxPath), 'api/', 'explorer/', 'data/', ...DATASETS.map(x => dataPath(x.s)), '⟪townslug⟫/', 'changes/', 'about/', ...[...TOWN_PAGED].filter(t => !thinTown(t)).map(townPath), ...RANKED.filter(f => hasPage(f) && !thinFirm(f)).map(firmPath)];
+  const urls = ['', 'directory/', 'insights/', ...(CFG.calc ? ['calculator/'] : []), 'regions/', ...REG_ON.map(regPath), 'rankings/', 'consolidation/', 'borrowing/', ...(T_ON ? ['tenders/', 'tenders/awarded/'] : []), ...EDITIONS.map(idxPath), 'api/', 'explorer/', 'data/', ...DATASETS.map(x => dataPath(x.s)), '⟪townslug⟫/', 'changes/', 'about/', ...[...TOWN_PAGED].filter(t => !thinTown(t)).map(townPath), ...RANKED.filter(f => hasPage(f) && !thinFirm(f)).map(firmPath)];
   put('sitemap.xml', `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${urls.map(u => `<url><loc>${SITE}/${u}</loc><lastmod>${ISO}</lastmod></url>`).join('\n')}\n</urlset>\n`);
   put('robots.txt', NOINDEX ? 'User-agent: *\nDisallow: /\n' : `User-agent: *\nAllow: /\n\nSitemap: ${SITE}/sitemap.xml\n`);
   put('404.html', page({p:'404.html', depth:0, title:'Page not found', desc:'This page does not exist.', active:'', robots:'noindex', site:true, body:`<section class="gh"><div class="wrap"><h1>Page not found</h1><p class="lede">Try the <a href="/directory/">directory</a> or <a href="/⟪townslug⟫/">⟪pros⟫ by town</a>.</p></div></section>`}));
