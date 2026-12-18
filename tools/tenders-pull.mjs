@@ -159,6 +159,16 @@ if (args.includes('--probe')) {
     catch (e) { log(src, q, 'error', e.message); }
     log(src, q || '(no stage)', `${n} releases in ${pages} pages`, JSON.stringify(tags));
   }
+  // what a Find a Tender tender notice looks like, for the fields we read
+  const j = await getJson(`https://www.find-tender.service.gov.uk/api/1.0/ocdsReleasePackages?limit=100&updatedFrom=${day}T00:00:00&updatedTo=${addDays(day, 1)}T00:00:00`);
+  for (const rel of (j.releases || []).filter(r => (r.tag || []).includes('tender')).slice(0, 2)) {
+    const t = rel.tender || {};
+    log('FT tender', rel.id, rel.ocid, 'tags', (rel.tag || []).join(','), 'tender keys', Object.keys(t).join(','));
+    log('  classification', JSON.stringify(t.classification), 'items', JSON.stringify((t.items || []).slice(0, 2)).slice(0, 400));
+    log('  tenderPeriod', JSON.stringify(t.tenderPeriod), 'value', JSON.stringify(t.value), 'status', t.status);
+    log('  lots', JSON.stringify((t.lots || []).slice(0, 1)).slice(0, 600));
+    log('  cpvOf', cpvOf(rel).join(' '));
+  }
   process.exit(0);
 }
 
