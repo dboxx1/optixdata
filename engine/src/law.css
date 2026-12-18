@@ -1093,6 +1093,9 @@ details.glance .glg>div:nth-child(3n){border-right:0}
 .tnd-c.soon{color:var(--acc);font-weight:600}
 .tnd-d{margin:8px 0 0;font-size:13.5px;line-height:1.5;color:var(--mute)}
 .tnd-f{display:flex;flex-wrap:wrap;gap:8px;margin:4px 0 8px}
+/* inside a card: the same side padding as the card's heading and notes */
+.card>.tnd,.card>.tnd-f{padding-left:var(--s);padding-right:var(--s)}
+.card>.tnd-f{padding-top:var(--s);margin-top:0}
 .tnd-f button{font:inherit;font-size:13px;padding:6px 12px;border:1px solid var(--line);border-radius:999px;background:transparent;color:var(--ink2);cursor:pointer}
 .tnd-f button b{font-weight:600;color:var(--ink);margin-left:4px}
 .tnd-f button.on{background:var(--ink);border-color:var(--ink);color:var(--bg)}
