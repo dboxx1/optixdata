@@ -82,12 +82,14 @@ async function readDay(src, stage, day, fn) {
 }
 
 // ---------- what a notice says ----------
+// the notice's main codes only: a big building contract lists fire alarms, scaffolding and security among its extra
+// codes, and would otherwise turn up as a scaffolding or security tender
 function cpvOf(rel) {
   const out = new Set(), add = c => { if (c && c.id && (!c.scheme || /cpv/i.test(c.scheme))) out.add(String(c.id).replace(/\D/g, '').slice(0, 8)); };
   const t = rel.tender || {};
-  add(t.classification); (t.additionalClassifications || []).forEach(add);
-  for (const it of t.items || []) { add(it.classification); (it.additionalClassifications || []).forEach(add); }
-  for (const a of rel.awards || []) for (const it of a.items || []) { add(it.classification); (it.additionalClassifications || []).forEach(add); }
+  add(t.classification);
+  for (const it of t.items || []) add(it.classification);
+  for (const a of rel.awards || []) for (const it of a.items || []) add(it.classification);
   return [...out].filter(Boolean);
 }
 const sitesFor = codes => all.filter(s => codes.some(c => s.cpv.some(p => c.startsWith(p))));
