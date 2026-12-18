@@ -114,8 +114,10 @@ const found = {}; // site -> n -> Map(id -> row)
 let seen = 0, kept = 0;
 function take(rel, src) {
   const parties = rel.parties || [], P = new Map(parties.map(p => [p.id, p]));
-  const buyer = (rel.buyer && rel.buyer.name) || (parties.find(p => (p.roles || []).includes('buyer')) || {}).name || '';
-  const title = String((rel.tender && rel.tender.title) || '').replace(/\s+/g, ' ').trim().slice(0, 200);
+  // (a few Find a Tender notices give names as lists or objects: always a plain string here)
+  const str = v => Array.isArray(v) ? v.map(str).join(' ') : v && typeof v === 'object' ? String(v.name || v.text || v.en || Object.values(v)[0] || '') : String(v ?? '');
+  const buyer = str((rel.buyer && rel.buyer.name) || (parties.find(p => (p.roles || []).includes('buyer')) || {}).name || '');
+  const title = str((rel.tender && rel.tender.title) || '').replace(/\s+/g, ' ').trim().slice(0, 200);
   for (const a of rel.awards || []) {
     if (a.status && /cancelled|unsuccessful/i.test(a.status)) continue;
     const sups = a.suppliers || []; seen++;
@@ -131,7 +133,7 @@ function take(rel, src) {
       }
       if (!n || !byNo.has(n)) continue;
       // titles sometimes carry a person's name (car lease notices: "Driver Name: ..."), which is cut off
-      const t = String(a.title || title).replace(/\s+/g, ' ').replace(/\s*[-:|,]?\s*(driver|employee|staff|user)( name)?\s*:.*$/i, '').trim().slice(0, 200);
+      const t = str(a.title || title).replace(/\s+/g, ' ').replace(/\s*[-:|,]?\s*(driver|employee|staff|user)( name)?\s*:.*$/i, '').trim().slice(0, 200);
       const row = [a.id, date, buyer.slice(0, 120), t, value == null || value <= 1 ? null : Math.round(value), src, sups.length > 1 ? sups.length : 0];
       for (const site of byNo.get(n)) { ((found[site] ||= {})[n] ||= new Map()).set(a.id, row); }
       kept++;
@@ -158,7 +160,7 @@ for (const [src, S] of Object.entries(SRC)) {
 
 if (DRY) { log('dry run: nothing saved'); process.exit(0); }
 // merge with what each site already has, newest first; the same contract published on both services is kept once
-const key = r => [r[2].toLowerCase().replace(/[^a-z0-9]/g, '').slice(0, 30), r[4] ?? '', r[3].toLowerCase().replace(/[^a-z0-9]/g, '').slice(0, 40)].join('|');
+const key = r => [String(r[2] ?? '').toLowerCase().replace(/[^a-z0-9]/g, '').slice(0, 30), r[4] ?? '', String(r[3] ?? '').toLowerCase().replace(/[^a-z0-9]/g, '').slice(0, 40)].join('|');
 for (const s of all) {
   const file = path.join(s.data, 'contracts.json');
   const had = FULL ? {} : readJson(file, {});
