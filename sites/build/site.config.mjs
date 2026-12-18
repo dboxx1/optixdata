@@ -6,7 +6,7 @@ import { allNations, accreditations, services } from '../_shared.mjs';
 export default {
   id: 'build', name: 'BuilderData', slug: 'builderdata', url: 'https://builderdata.uk', email: 'hello@builderdata.uk',
   optix: 'BuildOptix', optixUrl: 'https://buildoptix.co.uk', color: '#ff0000',
-  live: false, // preview: noindex everywhere. Set true (and add the custom domain in Cloudflare) to go live
+  live: true, // preview: noindex everywhere. Set true (and add the custom domain in Cloudflare) to go live
   // public tenders in this industry, by CPV code prefix: building construction work (4521), roof and special trade works (4526), building completion work (454)
   cpv: ['4521', '4526', '454'],
 
