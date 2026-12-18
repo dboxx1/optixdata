@@ -6,7 +6,7 @@ const TC = ['the Traffic Commissioners', 'https://www.gov.uk/find-vehicle-operat
 export default {
   id: 'fleet', name: 'HaulageData', slug: 'haulagedata', url: 'https://haulagedata.uk', email: 'hello@haulagedata.uk',
   optix: 'FleetOptix', optixUrl: 'https://fleetoptix.co.uk', color: '#0437F2',
-  live: false, // preview: noindex everywhere. Set true (and add the custom domain in Cloudflare) to go live
+  live: true, // built from main since 18 Dec 2026
   // public tenders in this industry, by CPV code prefix: road transport of goods (60100000 itself, postal and parcel
   // transport 6016, goods vehicles with driver 6018), cargo handling and storage (631), courier services (6412); not taxis
   // or school transport (6012, 6013)
