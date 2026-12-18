@@ -1,0 +1,17 @@
+{
+ "cf-tender": "2026-12-17",
+ "cf-award": "2026-12-17",
+ "ft-tender": "2026-12-17",
+ "ft-award": "2026-12-17",
+ "at": "2026-12-18",
+ "skipped": [
+  "cf tender 2026-12-05",
+  "cf award 2026-10-02",
+  "cf award 2026-10-28",
+  "cf award 2026-11-19",
+  "cf award 2026-12-17",
+  "ft tender 2026-12-06",
+  "ft award 2026-10-17",
+  "ft award 2026-12-04"
+ ]
+}
