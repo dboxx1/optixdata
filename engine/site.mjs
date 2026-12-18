@@ -699,13 +699,15 @@ const fname = (f, L, cls = 'nm') => firmHref(f, L) ? `<a class="${cls}" href="${
 const firmTable = (list, L) => `<div class="tblw"><table class="tbl lawt twt"><thead><tr><th scope="col">Firm</th><th scope="col">Type</th><th scope="col">Founded</th><th scope="col">Checks</th><th scope="col">Status</th></tr></thead><tbody>${list.map(f => `<tr><td>${fname(f, L, 'bn')}<small>${esc(f.n)}${f.pc ? ' \u00B7 ' + esc(f.pc) : ''}</small></td><td>${esc(f.cat === 'Limited Liability Partnership' ? 'LLP' : 'Company')}</td><td>${f.inc ? esc(f.inc.slice(0, 4)) : '\u2014'}</td><td>${scPill(f.sc)}</td><td>${statusPill(f)}</td></tr>`).join('')}</tbody></table></div>`;
 
 // ---------- directory ----------
-const DIR_ICO = {Nation:'flag', Region:'pin', Status:'check', checks:'shield', Type:'building', 'Accounts filed':'doc', Service:'case', 'Firm age':'cal'};
+const DIR_ICO = {Distance:'pin', Nation:'flag', Region:'pin', Status:'check', checks:'shield', Type:'building', 'Accounts filed':'doc', Service:'case', 'Firm age':'cal'};
+const PC_EG = (RANKED.find(f => f.pc && /\d[A-Z]{2}$/.test(f.pc)) || {}).pc || 'M1 1AE';
 function directory() {
   const depth = 1, L = linker(depth);
   const n = fn => gb(LIVE.filter(fn).length);
   const opt = (f, v, label, count, type = 'checkbox', checked = false) => `<label class="opt"><input type="${type}" name="${f}" data-f="${f}" value="${v}"${checked ? ' checked' : ''}><span>${esc(label)}</span><em>${count}</em></label>`;
   const llp = LIVE.filter(f => f.cat === 'Limited Liability Partnership').length;
   const side = `<div class="xf xfs dirs" id="dfilt" role="search" aria-label="Filters">
+<div class="fg"><p class="nh">Distance</p><select id="fmi" data-f="mi" aria-label="Distance from the town or postcode">${[1, 5, 10, 25, 50].map(m => `<option value="${m}"${m === 5 ? ' selected' : ''}>Within ${m} mile${m > 1 ? 's' : ''}</option>`).join('')}</select><span class="fgl" style="display:block">From the town or postcode you search for above</span></div>
 <div class="fg"><p class="nh">Nation</p>${[['', 'All'], ...Object.entries(NAT).map(([k, v]) => [v, k])].map(([v, l]) => opt('nat', v, l, v ? n(f => NAT[f.nation] === v) : gb(LIVE.length), 'radio', !v)).join('')}</div>
 <div class="fg"><p class="nh">Region</p><select id="frg" data-f="rg" aria-label="Region"><option value="">Any region</option>${REG_ON.map(r => `<option value="${REGIONS.indexOf(r)}">${esc(r)} (${gb(REGF[r].length)})</option>`).join('')}</select></div>
 <div class="fg"><p class="nh">Status</p>${[['ok', 'Active'], ['od', 'Filings overdue'], ['so', 'Strike-off proposed']].map(([k, l]) => opt('st', k, l, n(f => f.stKey === k))).join('')}</div>
@@ -717,18 +719,28 @@ function directory() {
 <div class="xfoot"><button type="button" class="xapply" id="sapply">Show results</button><button type="button" class="xrst" id="reset">Reset filters</button></div>
 </div>`.replace(/<div class="fg"><p class="nh">(.*?)<\/p>([\s\S]*?)<\/div>/g, (m, h, inner) => acc(DIR_ICO[h.replace(NAME + ' ', '')] || 'filter', h, `<div class="fg">${inner}</div>`));
   const body = `<main class="hp bpg">${dhead({h1:'Every UK ⟪firm⟫ on Companies House', lede:`${gb(LIVE.length)} ⟪firms⟫ on the register: ⟪inclShort⟫. Search by name, company number, town, postcode or owner.`, stats:[[gb(LIVE.length), '⟪Firms⟫'], CFG.keyAcc ? [gb(LIVE.filter(f => f.web && f.web.acc && f.web.acc.includes(CFG.keyAcc[0])).length), CFG.keyAcc[1]] : [gb(LIVE.filter(f => f.web).length), 'Websites found'], [gb(TOWN_LIST.length), 'Towns'], [n(f => f.sc === 6), 'Pass all 6 checks']]})}
+<div class="wrap whw"><section class="whs" aria-labelledby="whh"><h2 id="whh">Find ⟪pros⟫ near you</h2>
+<form id="whf" class="whf" role="search" action="" method="get">
+<label class="whl"><span>What do you need?</span><select id="whsv" name="pa"><option value="">Any ⟪sector⟫ service</option>${Object.entries(AREA).map(([k, l]) => [k, l, LIVE.filter(f => f.web && f.web.areas && f.web.areas.includes(k)).length]).filter(x => x[2]).sort((a, z) => z[2] - a[2]).map(([k, l, c]) => `<option value="${k}">${esc(l)} (${gb(c)})</option>`).join('')}</select></label>
+<label class="whl"><span>Where?</span><input id="whloc" name="loc" type="search" list="whtowns" placeholder="Town or postcode" aria-describedby="wheg" autocomplete="off" enterkeyhint="search"></label>
+<button class="whgo" type="submit">Search</button></form>
+<p class="wheg" id="wheg">For example ${esc((TOWN_LIST[0] || ['London'])[0])}, or a postcode such as ${esc(PC_EG)}.</p>
+<datalist id="whtowns">${TOWN_LIST.slice(0, 600).map(([t]) => `<option value="${esc(t)}">`).join('')}</datalist>
+<p class="whmsg" id="whmsg" role="status" hidden></p>
+</section></div>
 <div class="wrap xp xp1">
 <section class="panel xres dirp" id="register" aria-label="Directory">
-<div class="tb"><span class="cnt" id="cnt">${gb(LIVE.length)} firms</span><div class="chipsx" id="chips"></div><div class="tbc"><label class="tsel"><span class="tl">Sort</span> <select id="fs"><option value="rank:1">Biggest first</option><option value="name:1">A to Z</option><option value="t:1">Oldest first</option><option value="t:-1">Newest first</option><option value="sc:-1">Most checks passed</option><option value="town:1">Town</option></select></label></div></div>
+<div class="tb"><span class="cnt" id="cnt">${gb(LIVE.length)} firms</span><div class="chipsx" id="chips"></div><div class="tbc"><label class="tsel"><span class="tl">Sort</span> <select id="fs"><option value="dist:1">Nearest first</option><option value="rank:1">Biggest first</option><option value="name:1">A to Z</option><option value="t:1">Oldest first</option><option value="t:-1">Newest first</option><option value="sc:-1">Most checks passed</option><option value="town:1">Town</option></select></label></div></div>
 <table class="dt lawd"><thead><tr><th class="c-b" scope="col">Firm</th><th class="c-rg" scope="col">Town</th><th class="c-yr" scope="col">Founded</th><th class="c-sz" scope="col">Accounts</th><th class="c-ck" scope="col">Checks</th><th class="c-st" scope="col">Status</th></tr></thead>
 <tbody id="rows"><tr><td colspan="6" class="ld">Loading ${gb(LIVE.length)} firms\u2026</td></tr></tbody></table>
 <div class="pf"><span id="showing"></span><div class="pager" id="pager"></div><a href="${L('⟪townslug⟫/')}">⟪Pros⟫ by town \u2192</a></div>
-</section></div></main>`;
+</section></div>
+<div class="wrap"><p class="whsrc">Distances are to the centre of each firm’s postcode sector, from the ONS Postcode Directory. Contains OS data © Crown copyright and database right 2026; Royal Mail data © Royal Mail copyright and database right 2026; National Statistics data © Crown copyright and database right 2026.</p></div></main>`;
   const ld = [{'@context':'https://schema.org', '@type':'CollectionPage', mainEntity:{'@type':'ItemList', '@id':SITE + '/directory/#list', name:'UK ⟪firms⟫', numberOfItems:LIVE.length, itemListElement:RANKED.filter(hasPage).slice(0, 50).map((f, i) => ({'@type':'ListItem', position:i + 1, url:SITE + '/' + firmPath(f), name:f.nm}))}},
     {'@context':'https://schema.org', '@type':'Dataset', '@id':SITE + '/directory/#dataset', name:'UK ⟪firms⟫ on the Companies House register', description:`${LIVE.length} UK ⟪firms⟫ from the Companies House register: company number, type, status, incorporation date, registered office town and postcode, accounts type and filing dates, and people with significant control.`, url:SITE + '/directory/', creator:{'@id':ORG_ID}, publisher:{'@id':ORG_ID}, isAccessibleForFree:true, inLanguage:'en-GB', dateModified:ISO, spatialCoverage:{'@type':'Place', name:'United Kingdom'}, license:'https://www.nationalarchives.gov.uk/doc/open-government-licence/version/3/', isBasedOn:['https://download.companieshouse.gov.uk/en_output.html']}];
   return page({dash:true, side, p:'directory/', depth, crumbs:[['⟪Firms⟫']], title:`UK ⟪firm⟫ directory: ${gb(LIVE.length)} ⟪pros⟫ with Companies House records`, desc:`Search ${gb(LIVE.length)} UK ⟪firms⟫ by name, town, postcode or company number. Status, owners, accounts and six checks for each, from Companies House.`, active:'dir', body, ld,
     scripts:`<script>{const a=document.getElementById('sapply');a&&a.addEventListener('click',()=>{if(window.sdFilters)sdFilters(false);document.getElementById('register').scrollIntoView({block:'start'})})}</script>
-<script>window.SD={data:'${L('assets/firms.json')}',firm:${JSON.stringify(MODE === 'prod' ? ['/firms/', '/'] : ['../firms/', '/index.html'])},dyn:${JSON.stringify(!DYN ? '' : MODE === 'prod' ? '/firm/?n=' : '../firm/index.html?n=')},areas:${JSON.stringify(AREA)},regions:${JSON.stringify(REGIONS)},name:'${NAME}'}</script>\n<script src="${L('assets/dir.js')}"></script>`});
+<script>window.SD={data:'${L('assets/firms.json')}',firm:${JSON.stringify(MODE === 'prod' ? ['/firms/', '/'] : ['../firms/', '/index.html'])},dyn:${JSON.stringify(!DYN ? '' : MODE === 'prod' ? '/firm/?n=' : '../firm/index.html?n=')},areas:${JSON.stringify(AREA)},regions:${JSON.stringify(REGIONS)},name:'${NAME}',geo:'${L('assets/geo.json')}',pcEg:${JSON.stringify(PC_EG)}}</script>\n<script src="${L('assets/dir.js')}"></script>`});
 }
 
 // ---------- home ----------
@@ -2041,7 +2053,13 @@ put('assets/trends.js', asset('trends.js'));
 put('assets/trends.json', JSON.stringify(trendsData(linker(1))));
 // directory data: one row per live firm, most useful first
 const rowOf = f => [hasPage(f) ? f.slug : '', f.nm, f.n, f.town, NAT[f.nation], f.inc || '', f.sc, f.stKey, f.accR, isLLP(f) ? 'L' : 'C', f.pc,
-  [...(f.prev || []).map(x => x.name), ...f.own.map(o => o.name), f.web ? f.web.host : ''].join(' ').toLowerCase(), iconOf(f), f.web && f.web.areas ? f.web.areas.join(',') : '', f.emp ?? '', f.web ? f.web.host : '', f.web && f.web.acc && f.web.acc.length ? 1 : 0, f.region ? REGIONS.indexOf(f.region) : -1];
+  [...(f.prev || []).map(x => x.name), ...f.own.map(o => o.name), f.web ? f.web.host : ''].join(' ').toLowerCase(), iconOf(f), f.web && f.web.areas ? f.web.areas.join(',') : '', f.emp ?? '', f.web ? f.web.host : '', f.web && f.web.acc && f.web.acc.length ? 1 : 0, f.region ? REGIONS.indexOf(f.region) : -1, f.web && f.web.tel ? fmtTel(f.web.tel) : f.cqc && f.cqc.tel ? fmtTel(f.cqc.tel) : ''];
+// ---------- where firms are: postcode sector centres (ONS Postcode Directory), and each town's middle from its firms ----------
+const GEO = JSON.parse(fs.readFileSync(path.join(ENG, 'src', 'geo.json'), 'utf8'));
+const pcLL = pc => { const m = String(pc || '').toUpperCase().replace(/\s+/g, '').match(/^([A-Z]{1,2}\d[A-Z\d]?)(\d)[A-Z]{2}$/); return m ? GEO.s[m[1] + ' ' + m[2]] || GEO.o[m[1]] || null : null; };
+const midOf = a => { const v = [...a].sort((x, y) => x - y); return v[v.length >> 1]; };
+const TOWN_LL = {}; for (const [t, list] of TOWN_LIST) { const p = list.map(f => pcLL(f.pc)).filter(Boolean); if (p.length) TOWN_LL[t] = [midOf(p.map(x => x[0])), midOf(p.map(x => x[1]))]; }
+put('assets/geo.json', JSON.stringify({s:GEO.s, o:GEO.o, t:{...GEO.t, ...TOWN_LL}}));
 const ROWS = RANKED.map(rowOf);
 put('assets/firms.json', JSON.stringify(ROWS));
 // the ${NAME} Score, town and UK ranks, and benchmarks (src/bench.mjs)
