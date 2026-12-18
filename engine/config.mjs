@@ -59,7 +59,7 @@ export function defaultTerms(c) {
     homeCheck: c.check.home,
     stopWords: [...new Set([w.pro, w.pros, w.firm, w.firms].join(' ').toLowerCase().split(/[^a-z]+/).filter(Boolean))].join(' '),
     stop_re: [...new Set([w.pro, w.pros, w.firm, w.firms].join(' ').toLowerCase().split(/[^a-z]+/).filter(x => x.length > 2))].join('|'),
-    scoreCheck: c.check.score || `Always check ${article(w.pro)} before you ${w.hire || 'hire'} it.`,
+    scoreCheck: '', // no hiring advice: the platform reports, it doesn't advise
     tipsFirm: c.check.tips.map(x => `<li>${x}</li>`).join(''),
     tipsTown: c.check.tips.slice(0, 3).map(x => `<li>${x}</li>`).join(''),
     tipsJs: c.check.tips.slice(0, 3).map(x => `<li>${x.replace(/rel="noopener">/g, 'rel="noopener" target="_blank">')}</li>`).join(''),

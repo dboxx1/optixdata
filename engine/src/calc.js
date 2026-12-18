@@ -74,7 +74,7 @@
     $('cft').textContent = `⟪Pros⟫ to ask for a quote${R === '' ? '' : ' in ' + place}`;
     $('cfn').textContent = R === '' ? 'Pick a region to see firms near you' : `${gb(near.length)} shown`;
     const name = x => x[1] ? `<a class="bn" href="${esc(x[1])}">${esc(x[0])}</a>` : `<span class="bn">${esc(x[0])}</span>`;
-    $('crows').innerHTML = near.length ? near.map(x => `<tr><td>${name(x)}<small class="cm">${esc(x[2])}</small></td><td>${esc(x[2] || '—')}</td><td><a href="https://${esc(x[3])}/" rel="nofollow noopener" target="_blank">${esc(x[3])} ↗</a></td><td>${esc(x[4] || '—')}</td></tr>`).join('')
+    $('crows').innerHTML = near.length ? near.map(x => `<tr><td>${name(x)}<small class="cm">${esc(x[2])}</small></td><td>${esc(x[2] || '—')}</td><td><a href="https://${esc(x[3])}/" rel="nofollow noopener" target="_blank">${esc(x[3])}\u2060<span class="xa" aria-hidden="true"></span></a></td><td>${esc(x[4] || '—')}</td></tr>`).join('')
       : `<tr><td colspan="4">No firm with a confirmed website in ${esc(place)} yet. <a href="${esc(C.dir)}">Browse the directory</a></td></tr>`;
 
     const u = new URLSearchParams(); u.set('j', k); if (!fixed) { u.set('s', n); u.set('w', W); if (['three', 'wrap', 'gable'].includes(k)) u.set('d', D); } u.set('wk', weeks); if (R !== '') u.set('rg', R); if (lic.checked) u.set('lic', '1');

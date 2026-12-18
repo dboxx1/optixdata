@@ -214,7 +214,7 @@ const docScore = f => rank(f) + (f.web ? 150 : 0) + (f.fin.length ? 40 : 0);
 const FILE_CAP = +(process.env.FILE_CAP || CFG.fileCap || 19500);
 const pickPaged = () => {
   if (MODE !== 'prod') return RANKED.filter(f => f.stKey === 'ok').map(f => [f, docScore(f)]).sort((a, z) => z[1] - a[1]).slice(0, PREVIEW_FIRMS).map(x => x[0]);
-  const cost = f => 1 + (hasBadge(f) ? 2 : 0), budget = FILE_CAP - 2500 - T_FILES; // the rest: towns, regions, editions, datasets, assets, tenders
+  const cost = () => 1, budget = FILE_CAP - 2500 - T_FILES; // the rest: towns, regions, editions, datasets, assets, tenders
   const all = LIVE.reduce((s, f) => s + cost(f), 0);
   // insolvent firms get static pages only with room to spare; otherwise the data-driven page draws them
   if (all <= budget) return [...LIVE, ...INSV.slice(0, Math.max(0, budget - all))];
@@ -555,7 +555,7 @@ function cqcHtml(f) {
   const row = x => `<tr><td><a href="https://www.cqc.org.uk/location/${esc(encodeURIComponent(x[0]))}" rel="nofollow noopener">${esc(x[1])}</a><small>${esc([x[2], x[3]].filter(Boolean).join(', '))}</small></td><td>${esc(kind(x))}</td><td>${x[5] ? gb(x[5]) : '<span class="na">\u2014</span>'}</td><td>${cqcRate(x[6])}${x[7] ? `<small>${esc(shortD(x[7]))}</small>` : ''}</td></tr>`;
   const tbl = xs => `<div class="tblw"><table class="tbl lawt cqct"><thead><tr><th scope="col">Service</th><th scope="col">Kind</th><th scope="col">Beds</th><th scope="col">Latest rating</th></tr></thead><tbody>${xs.map(row).join('')}</tbody></table></div>`;
   const host = u => u.replace(/^https?:\/\/(www\.)?/, '').replace(/\/$/, '');
-  return `<section class="card" id="cqc"><header><h2 style="font-size:16px">${esc(f.nm)} with the Care Quality Commission</h2><span class="mute" style="font-size:13px">${plural(c.l.length, 'registered service')}</span></header>` + kv([
+  return `<section class="card" id="cqc"><header><h2 style="font-size:16px">Care Quality Commission</h2><span class="mute" style="font-size:13px">${plural(c.l.length, 'registered service')}</span></header>` + kv([
     ['CQC provider ID', `<a href="${cqcUrl(prov)}" rel="nofollow noopener">${esc(prov)} \u2197</a>${c.p.length > 1 ? ` <span class="mute">\u00B7 and ${gb(c.p.length - 1)} more</span>` : ''}`],
     ['Registered since', c.since ? `${esc(longD(c.since))} <span class="mute">\u00B7 ${esc(ageTxt(c.since))}</span>` : ''],
     ['Services', `${gb(c.l.length)}${homes ? ` <span class="mute">\u00B7 ${plural(homes, 'care home')}</span>` : ''}`],
@@ -578,7 +578,7 @@ function ofsHtml(f) {
   const S = ofsSum(L);
   const row = x => `<tr><td><a href="${ofsUrl(x[0])}" rel="nofollow noopener">${x[7] ? esc(x[7]) : esc(x[1].replace(/:.*$/, ''))} \u2197</a><small>URN ${esc(x[0])}${x[7] ? '' : ' \u00B7 name withheld by Ofsted'}</small></td><td>${esc(x[2])}</td><td>${x[3] ? gb(x[3]) : '<span class="na">\u2014</span>'}</td><td>${ofsRate(x[5])}${x[6] ? `<small>${esc(shortD(x[6]))}</small>` : ''}</td></tr>`;
   const tbl = xs => `<div class="tblw"><table class="tbl lawt cqct"><thead><tr><th scope="col">Setting</th><th scope="col">Local authority</th><th scope="col">Places</th><th scope="col">Latest judgement</th></tr></thead><tbody>${xs.map(row).join('')}</tbody></table></div>`;
-  return `<section class="card" id="ofsted"><header><h2 style="font-size:16px">${esc(f.nm)} with Ofsted</h2><span class="mute" style="font-size:13px">${plural(L.length, 'registered setting')}</span></header>` + kv([
+  return `<section class="card" id="ofsted"><header><h2 style="font-size:16px">Ofsted</h2><span class="mute" style="font-size:13px">${plural(L.length, 'registered setting')}</span></header>` + kv([
     ['Registered settings', `${gb(L.length)}${S.homes ? ` <span class="mute">\u00B7 ${plural(S.homes, 'children\u2019s home')}</span>` : ''}`],
     ['Kinds of provision', esc(S.kinds.join(', '))],
     ['Places', S.places ? gb(S.places) : ''],
@@ -593,7 +593,7 @@ function hseHtml(f) {
   const L = f.hse; if (!L || !L.length) return '';
   const pro = L.filter(x => /prohibition/i.test(x[1])).length;
   const row = x => `<tr><td>${esc(shortD(x[2]))}</td><td>${esc(x[1])}</td><td>${esc(x[3])}</td><td><a href="${hseUrl(x[0])}" rel="nofollow noopener">${esc(x[0])} \u2197</a></td></tr>`;
-  return `<section class="card" id="hse"><header><h2 style="font-size:16px">${esc(f.nm)} on HSE\u2019s register of notices</h2><span class="mute" style="font-size:13px">${plural(L.length, 'notice')} in five years</span></header>` + kv([
+  return `<section class="card" id="hse"><header><h2 style="font-size:16px">HSE notices</h2><span class="mute" style="font-size:13px">${plural(L.length, 'notice')} in five years</span></header>` + kv([
     ['Notices', `${gb(L.length)}${pro ? ` <span class="mute">\u00B7 ${gb(pro)} prohibition, ${gb(L.length - pro)} improvement</span>` : ''}`],
     ['Latest', esc(longD(L[0][2]))],
   ]) + `<div class="tblw"><table class="tbl lawt cont"><thead><tr><th scope="col">Issued</th><th scope="col">Notice</th><th scope="col">Local authority</th><th scope="col">Notice number</th></tr></thead><tbody>${L.slice(0, 300).map(row).join('')}</tbody></table></div>`
@@ -604,7 +604,7 @@ const EA_REG = 'https://environment.data.gov.uk/public-register/view/search-enfo
 function eaHtml(f) {
   const L = f.ea; if (!L || !L.length) return '';
   const row = x => `<tr><td>${esc(shortD(x[1]))}</td><td>${esc(x[2])}</td><td>${esc(x[3])}</td><td>${esc(x[4])}</td></tr>`;
-  return `<section class="card" id="ea"><header><h2 style="font-size:16px">${esc(f.nm)} on the Environment Agency\u2019s enforcement register</h2><span class="mute" style="font-size:13px">${plural(L.length, 'action')}</span></header>` + kv([
+  return `<section class="card" id="ea"><header><h2 style="font-size:16px">Environment Agency enforcement</h2><span class="mute" style="font-size:13px">${plural(L.length, 'action')}</span></header>` + kv([
     ['Actions', gb(L.length)],
     ['Latest', `${esc(longD(L[0][1]))} <span class="mute">\u00B7 ${esc(L[0][2].toLowerCase())}</span>`],
   ]) + `<div class="tblw"><table class="tbl lawt cont"><thead><tr><th scope="col">Date</th><th scope="col">Action</th><th scope="col">Under</th><th scope="col">Area</th></tr></thead><tbody>${L.slice(0, 300).map(row).join('')}</tbody></table></div>`
@@ -619,7 +619,7 @@ function carbonHtml(f) {
   const t = v => v >= 100 ? gb(Math.round(v)) : String(Math.round(v * 10) / 10);
   const emp = L.emp || null;
   const series = R.filter(r => r.ghg != null).slice(-6).map(r => [shortD(r.d).replace(/^\d+ /, '').replace(/ 20(\d\d)$/, ' \u2019$1'), r.ghg, `<b>${t(r.ghg)} t</b> CO\u2082e, year to ${esc(shortD(r.d))}`]);
-  return `<section class="card" id="carbon"><header><h2 style="font-size:16px">${esc(f.nm)} energy and carbon</h2><span class="mute" style="font-size:13px">Year to ${esc(shortD(L.d))}</span></header>` + kv([
+  return `<section class="card" id="carbon"><header><h2 style="font-size:16px">Energy and carbon</h2><span class="mute" style="font-size:13px">Year to ${esc(shortD(L.d))}</span></header>` + kv([
     ['Greenhouse gas emissions', L.ghg != null ? `${t(L.ghg)} tonnes CO\u2082e${chg('ghg')}` : ''],
     ['Energy used', L.kwh != null ? `${gb(L.kwh)} kWh${chg('kwh')}` : ''],
     ['Per employee', L.ghg != null && emp ? `${t(L.ghg / emp)} tonnes CO\u2082e <span class="mute">\u00B7 worked out from ${plural(emp, 'employee')}</span>` : ''],
@@ -633,7 +633,7 @@ function bigHtml(f) {
   const P = B.pp && B.pp[0], G = B.gpg && B.gpg[0];
   const trend = B.pp && B.pp.length > 1 ? B.pp.slice(0, 4).reverse().map(x => `${x[1] ?? '?'} days (${esc(shortD(x[0]))})`).join(' \u2192 ') : '';
   const gap = v => v == null ? '' : v === 0 ? 'none' : v > 0 ? `${pct(v)} lower for women` : `${pct(-v)} higher for women`;
-  return `<section class="card" id="pay"><header><h2 style="font-size:16px">How ${esc(f.nm)} pays suppliers and staff</h2><span class="mute" style="font-size:13px">From reports it filed with the government</span></header>` + kv([
+  return `<section class="card" id="pay"><header><h2 style="font-size:16px">Paying suppliers and staff</h2><span class="mute" style="font-size:13px">From reports it filed with the government</span></header>` + kv([
     ['Days to pay suppliers', P && P[1] != null ? `${gb(P[1])} days on average <span class="mute">\u00B7 six months to ${esc(longD(P[0]))}</span>` : ''],
     ['Invoices paid within 30 days', P && P[2] != null ? `${pct(P[2])}${P[4] != null ? ` <span class="mute">\u00B7 ${pct(P[4])} took over 60 days</span>` : ''}` : ''],
     ['Paid later than agreed', P && P[5] != null ? pct(P[5]) : ''],
@@ -653,7 +653,7 @@ function olicHtml(f) {
   const va = L.reduce((t, x) => t + x[3], 0), ta = L.reduce((t, x) => t + x[4], 0), vi = L.reduce((t, x) => t + x[5], 0), oc = new Set(L.flatMap(x => x[9])).size;
   const st = x => x[2] === 'Valid' ? '<span class="rt rt-g">Valid</span>' : `<span class="rt rt-r">${esc(x[2])}</span>`;
   const row = x => `<tr><td>${esc(x[0])}<small>${esc(olicKind(x[0]))} \u00B7 ${esc(x[8])}</small></td><td>${esc(OLIC_TYPE[x[1]] || x[1])}</td><td>${gb(x[3])}${x[5] !== x[3] ? `<small>${gb(x[5])} in use</small>` : ''}</td><td>${gb(x[4])}</td><td>${st(x)}${x[7] ? `<small>Continues ${esc(shortD(x[7]))}</small>` : ''}</td></tr>`;
-  return `<section class="card" id="licence"><header><h2 style="font-size:16px">${esc(f.nm)}\u2019s operator licence${L.length > 1 ? 's' : ''}</h2><span class="mute" style="font-size:13px">${plural(va, 'vehicle')} authorised</span></header>` + kv([
+  return `<section class="card" id="licence"><header><h2 style="font-size:16px">Operator licence${L.length > 1 ? 's' : ''}</h2><span class="mute" style="font-size:13px">${plural(va, 'vehicle')} authorised</span></header>` + kv([
     ['Licence', L.length === 1 ? `${esc(L[0][0])} <span class="mute">\u00B7 ${esc(OLIC_TYPE[L[0][1]] || L[0][1])}</span>` : `${gb(L.length)} licences`],
     ['Status', L.every(x => x[2] === 'Valid') ? '<span class="rt rt-g">Valid</span>' : esc([...new Set(L.map(x => x[2]))].join(', '))],
     ['Vehicles authorised', `${gb(va)}${vi !== va ? ` <span class="mute">\u00B7 ${gb(vi)} in use</span>` : ''}`],
@@ -679,7 +679,7 @@ function conHtml(f) {
   const val = r => r[6] ? `<span class="mute">Shared by ${gb(r[6])} suppliers${r[4] ? ` \u00B7 ${money(r[4])} in all` : ''}</span>` : r[4] ? money(r[4]) : '<span class="na">\u2014</span>';
   const row = r => `<tr><td>${r[1] ? esc(shortD(r[1])) : ''}</td><td>${esc(r[2])}</td><td><a href="${conUrl(r)}" rel="nofollow noopener">${esc(r[3] || 'Contract')} \u2197</a></td><td>${val(r)}</td></tr>`;
   const tbl = rs => `<div class="tblw"><table class="tbl lawt cont"><thead><tr><th scope="col">Awarded</th><th scope="col">Buyer</th><th scope="col">Contract</th><th scope="col">Value</th></tr></thead><tbody>${rs.map(row).join('')}</tbody></table></div>`;
-  return `<section class="card" id="contracts"><header><h2 style="font-size:16px">${esc(f.nm)}\u2019s public sector contracts</h2><span class="mute" style="font-size:13px">${plural(S.n, 'contract')} won</span></header>` + kv([
+  return `<section class="card" id="contracts"><header><h2 style="font-size:16px">Public sector contracts</h2><span class="mute" style="font-size:13px">${plural(S.n, 'contract')} won</span></header>` + kv([
     ['Contracts won', `${gb(S.n)}${S.shared ? ` <span class="mute">\u00B7 ${gb(S.shared)} shared with other suppliers</span>` : ''}`],
     ['Won on its own', S.won ? `${money(S.won)} <span class="mute">\u00B7 total value of the contracts it won alone</span>` : ''],
     ['Biggest contract', S.top ? `${money(S.top[4])} <span class="mute">\u00B7 ${esc(S.top[2])}, ${esc(S.top[1].slice(0, 4))}</span>` : ''],
@@ -1060,7 +1060,7 @@ function chargesCard(f) {
   const last = f.chg.find(c => c.d);
   const lead = `${f.nm} has registered ${plural(tot, 'charge')} at Companies House${tot > out ? `: ${gb(out)} outstanding and ${gb(sat)} satisfied` : out === 1 ? ', still outstanding' : ', all still outstanding'}.${last ? ` The most recent, created on ${longD(last.d)}, is ${CHK[last.k][1]}${last.h.some(Boolean) ? ` held by ${last.h.filter(Boolean).join(', ')}` : ''}.` : ''}`;
   const tbl = det ? `<div class="tblw"><table class="tbl lawt"><thead><tr><th scope="col">Created</th><th scope="col">Kind</th><th scope="col">Held by</th><th scope="col">Status</th></tr></thead><tbody>${f.chg.slice(0, 300).map(c => `<tr><td>${c.d ? esc(shortD(c.d)) : '—'}</td><td>${esc(CHK[c.k][0])}</td><td>${esc(holderTxt(c.h))}</td><td>${esc(chStatus(c.st))}${c.s ? ` <span class="mute">${esc(shortD(c.s))}</span>` : ''}</td></tr>`).join('')}</tbody></table></div>${f.chg.length > 300 ? `<p class="mute">And ${gb(f.chg.length - 300)} older.</p>` : ''}` : '';
-  return `<section class="card" id="charges"><header><h2 style="font-size:16px">${esc(f.nm)} secured borrowing</h2><span class="mute" style="font-size:13px">Register of charges</span></header><p>${esc(lead)}</p>${tbl}<p class="note">A charge is security a firm gives a lender, such as a bank for a loan or overdraft, or a landlord for a rent deposit. It’s a normal part of business finance and doesn’t by itself say anything about a firm’s health. Lenders who are private individuals aren’t named. <a href="${chUrl(f.n)}/charges" rel="nofollow noopener">Charges on Companies House ↗</a></p></section>`;
+  return `<section class="card" id="charges"><header><h2 style="font-size:16px">Secured borrowing</h2><span class="mute" style="font-size:13px">Register of charges</span></header><p>${esc(lead)}</p>${tbl}<p class="note">A charge is security a firm gives a lender, such as a bank for a loan or overdraft, or a landlord for a rent deposit. It’s a normal part of business finance and doesn’t by itself say anything about a firm’s health. Lenders who are private individuals aren’t named. <a href="${chUrl(f.n)}/charges" rel="nofollow noopener">Charges on Companies House ↗</a></p></section>`;
 }
 let BY_PC = null; // firms by registered-office postcode, for "same address"
 let PL = null, PL_IX = null; // firms with a page, best first, for previous and next
@@ -1070,21 +1070,14 @@ function firmPage(f) {
   const glance = [...(W ? [['Website', `<a href="${esc(W.url)}" rel="nofollow noopener">${esc(W.host)}</a>`]] : []), ['Company number', `<a href="${chUrl(f.n)}" rel="nofollow noopener">${esc(f.n)}</a>`], ['Type', esc(typeOf(f))], ['Town', esc(f.town || '\u2014')], ...(W && W.acc && W.acc.length ? [['Names', esc(W.acc.slice(0, 3).map(a => (ACCN[a] || a).replace(/ member$/, '')).join(', '))]] : [['Nation', esc(f.nation)]]), ['Accounts', esc(f.accL)], ...(f.prev && f.prev.length && !W ? [['Previous name', esc(tc(f.prev[0].name))]] : [])];
   let main = '';
   // checks
-  { const prof = SITE + '/' + firmPath(f), bs = SITE + '/badge/' + f.slug;
-    const code = (file, d) => `<a href="${prof}" target="_blank" rel="noopener"><img src="${bs}${file}.svg" width="${d.w}" height="${d.h}" alt="Checked by ${NAME}"></a>`, cBar = code('', BAR), cSeal = code('-seal', SEAL);
-    const args = {brand:f.nm, sc:f.sc, min:BADGE_MIN, month:BADGE_MONTH};
-    const pic = (svg, file, d, cap) => `<img src="${MODE === 'preview' ? 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg) : L('badge/' + f.slug + file + '.svg')}" width="${d.w}" height="${d.h}" alt="${cap} badge for ${esc(f.nm)}">`;
-    main += `<section class="card" id="score"><header><h2 style="font-size:16px">${NAME} checks for ${esc(f.nm)}</h2>${scPill(f.sc, true)}</header>`
+  { main += `<section class="card" id="score"><header><h2 style="font-size:16px">Register checks</h2>${scPill(f.sc, true)}</header>`
       + `<ul class="ckl">${CHECKS.map(([k, label, fact]) => `<li class="${f.ck[k] ? 'cy' : 'cn'}"><i>${f.ck[k] ? TICK : CROSS}</i><div><b>${esc(label)}</b><small>${esc(fact(f))}</small></div><span class="vh">${f.ck[k] ? 'Passed' : 'Not passed'}</span></li>`).join('')}</ul>`
       + `<p class="ckn">Six facts from the Companies House register, checked the same way for every firm. They don\u2019t show whether a firm is competent, insured or accredited. <a href="${L('about/#checks')}">How the checks work</a></p>`
-      + (hasBadge(f) ? `<details class="bdg" id="badge"><summary>Run ${esc(f.nm)}? Get the ${NAME} badge for your site</summary><div class="bdb"><p>Pick a style. The badge links to this page and updates by itself if the checks change.</p>`
-        + `<div class="bdo" role="radiogroup" aria-label="Badge style"><label class="bdo-bar"><input type="radio" name="bstyle" checked data-code="${esc(cBar)}">${pic(badgeBar(args), '', BAR, 'Bar')}<span>Bar</span></label><label><input type="radio" name="bstyle" data-code="${esc(cSeal)}">${pic(badgeSeal(args), '-seal', SEAL, 'Seal')}<span>Seal</span></label></div>`
-        + `<textarea readonly rows="3" aria-label="Badge code" spellcheck="false">${esc(cBar)}</textarea><button type="button" data-copy>Copy code</button></div></details>`
-        : f.sc >= BADGE_MIN ? `<p class="ckn">${esc(f.nm)} passes enough checks for the ${NAME} badge. <a href="mailto:${EMAIL}?subject=${encodeURIComponent('Badge: ' + f.nm + ' (' + f.n + ')')}">Tell us its website</a> and we’ll make one.</p>` : `<p class="ckn">Firms that pass ${BADGE_MIN} or more checks can add the ${NAME} badge to their website.</p>`) + `</section>`; }
+      + `</section>`; }
   // website
   if (W) {
     const soc = Object.entries(W.soc || {}).filter(([k]) => SOCN[k]).sort((a, z) => Object.keys(SOCN).indexOf(a[0]) - Object.keys(SOCN).indexOf(z[0]));
-    main += `<section class="card" id="web"><header><h2 style="font-size:16px">${esc(f.nm)}\u2019s website</h2><span class="mute" style="font-size:13px">Read ${esc(shortD(W.at))}</span></header>` + kv([
+    main += `<section class="card" id="web"><header><h2 style="font-size:16px">Website</h2><span class="mute" style="font-size:13px">Read ${esc(shortD(W.at))}</span></header>` + kv([
       ['Website', `<a href="${esc(W.url)}" rel="nofollow noopener">${esc(W.host)} \u2197</a>`],
       ['Phone', W.tel ? `${telA(W.tel)} <span class="mute">\u00B7 from the site</span>` : ''],
       ['Accreditations named', W.acc && W.acc.length ? `${W.acc.map(a => esc(ACCN[a] || a)).join(', ')} <span class="mute">\u00B7 as named on the site</span>` : '<span class="mute">None found on the pages we read</span>'],
@@ -1114,12 +1107,12 @@ function firmPage(f) {
       .filter(([, , d]) => d.length >= 2 && d.every(x => x[1] >= 0)).slice(0, 4);
     const viz = charts.length ? `<div class="fcharts">${charts.map(([l, fm, d]) => `<div class="fch"><h3>${esc(l)}</h3>${colChart(`${l} by year`, d, {fmt:fm})}</div>`).join('')}</div>` : '';
     const stP = stmt(rows, ST_PL), stB = stmt(rows, ST_BS), stO = stmt(rows, ST_OTHER);
-    main += `<section class="card" id="money"><header><h2 style="font-size:16px">${esc(f.nm)} accounts</h2><span class="mute" style="font-size:13px">From filed accounts</span></header>${trend ? `<p>${esc(trend)}</p>` : ''}${viz}${stP ? `<h3 class="finh">Profit and loss account</h3>${stP}` : ''}${stB ? `<h3 class="finh">Balance sheet</h3>${stB}` : ''}${stO ? `<h3 class="finh">${stP || stB ? 'Other figures' : 'Figures'}</h3>${stO}` : ''}<p class="note">Read from the accounts ${esc(f.nm)} filed at Companies House, line for line, in pounds; costs and what the firm owes are in brackets. Small firms can file shortened accounts with no profit and loss account, and lines a firm didn’t file are left out. <a href="${chUrl(f.n)}/filing-history" rel="nofollow noopener">Filed accounts ↗</a></p></section>`;
+    main += `<section class="card" id="money"><header><h2 style="font-size:16px">Accounts</h2><span class="mute" style="font-size:13px">From filed accounts</span></header>${trend ? `<p>${esc(trend)}</p>` : ''}${viz}${stP ? `<h3 class="finh">Profit and loss account</h3>${stP}` : ''}${stB ? `<h3 class="finh">Balance sheet</h3>${stB}` : ''}${stO ? `<h3 class="finh">${stP || stB ? 'Other figures' : 'Figures'}</h3>${stO}` : ''}<p class="note">Read from the accounts ${esc(f.nm)} filed at Companies House, line for line, in pounds; costs and what the firm owes are in brackets. Small firms can file shortened accounts with no profit and loss account, and lines a firm didn’t file are left out. <a href="${chUrl(f.n)}/filing-history" rel="nofollow noopener">Filed accounts ↗</a></p></section>`;
     main += carbonHtml(f);
   }
   main += bigHtml(f);
   // company
-  main += `<section class="card" id="company"><header><h2 style="font-size:16px">${esc(f.nm)} on Companies House</h2>${statusPill(f)}</header>` + kv([
+  main += `<section class="card" id="company"><header><h2 style="font-size:16px">Companies House record</h2>${statusPill(f)}</header>` + kv([
     ['Registered name', esc(f.nm)], ['Company number', `<a href="${chUrl(f.n)}" rel="nofollow noopener">${esc(f.n)}</a>`], ['Type', esc(typeOf(f))], ['Status', esc(f.st)],
     ['Incorporated', f.inc ? `${esc(longD(f.inc))} <span class="mute">\u00B7 ${esc(ageTxt(f.inc))}</span>` : ''],
     ['Registered office', esc([f.addr[0], f.addr[1], f.town, tc(f.addr[3] || ''), f.pc].map(x => tc(x) === x ? x : x).filter(Boolean).map((x, i) => i < 2 ? tc(x) : x).join(', '))],
@@ -1133,18 +1126,18 @@ function firmPage(f) {
   ]) + `<p class="note">From the Companies House bulk register, ${esc(SYNC)} snapshot. <a href="${chUrl(f.n)}/filing-history" rel="nofollow noopener">Filing history on Companies House \u2197</a></p></section>`;
   main += chargesCard(f);
   // owners
-  if (f.own.length || f.stmt) main += `<section class="card" id="owners"><header><h2 style="font-size:16px">Who owns ${esc(f.nm)}</h2><span class="mute" style="font-size:13px">People with significant control</span></header>${f.own.length ? `<ul class="ppl">${f.own.map(o => { const x = o.kind === 'corporate-entity' && o.reg && BYN[o.reg]; const nm = esc(ownerName(o)); return `<li><span>${x && firmHref(x, L) ? `<a href="${firmHref(x, L)}">${nm}</a>` : nm}</span><small>${esc(kindOf(o.kind))}${o.control ? ' \u00B7 ' + esc([...new Set(o.control.map(ctl))].slice(0, 2).join(', ')) : ''}${o.since ? ` \u00B7 since ${esc(monYr(o.since))}` : ''}</small></li>`; }).join('')}</ul>` : '<p>The firm has filed a statement instead of naming people with significant control.</p>'}<p class="note">From the Companies House register of people with significant control. <a href="${chUrl(f.n)}/persons-with-significant-control" rel="nofollow noopener">See it on Companies House \u2197</a></p></section>`;
+  if (f.own.length || f.stmt) main += `<section class="card" id="owners"><header><h2 style="font-size:16px">Owners</h2><span class="mute" style="font-size:13px">People with significant control</span></header>${f.own.length ? `<ul class="ppl">${f.own.map(o => { const x = o.kind === 'corporate-entity' && o.reg && BYN[o.reg]; const nm = esc(ownerName(o)); return `<li><span>${x && firmHref(x, L) ? `<a href="${firmHref(x, L)}">${nm}</a>` : nm}</span><small>${esc(kindOf(o.kind))}${o.control ? ' \u00B7 ' + esc([...new Set(o.control.map(ctl))].slice(0, 2).join(', ')) : ''}${o.since ? ` \u00B7 since ${esc(monYr(o.since))}` : ''}</small></li>`; }).join('')}</ul>` : '<p>The firm has filed a statement instead of naming people with significant control.</p>'}<p class="note">From the Companies House register of people with significant control. <a href="${chUrl(f.n)}/persons-with-significant-control" rel="nofollow noopener">See it on Companies House \u2197</a></p></section>`;
   // directors (the register of officers): names, roles and dates only
   if (f.offAt) {
     const li = o => `<li><span>${esc(o.name)}</span><small>${esc([roleOf(o.role), o.from && (o.to ? `${monYr(o.from)} to ${monYr(o.to)}` : `since ${monYr(o.from)}`), !o.to && o.from && (yrsSince(o.from) < 1 ? 'under a year' : plural(yrsSince(o.from), 'year'))].filter(Boolean).join(' \u00B7 '))}</small></li>`;
     const who = isLLP(f) ? ['member', 'members'] : ['director', 'directors'];
-    main += `<section class="card" id="directors"><header><h2 style="font-size:16px">Who runs ${esc(f.nm)}</h2><span class="mute" style="font-size:13px">${plural(f.nDir, ...who)}${f.exN ? ` \u00B7 ${gb(f.exN)} past` : ''}</span></header>`
+    main += `<section class="card" id="directors"><header><h2 style="font-size:16px">Directors</h2><span class="mute" style="font-size:13px">${plural(f.nDir, ...who)}${f.exN ? ` \u00B7 ${gb(f.exN)} past` : ''}</span></header>`
       + (f.dirs.length ? `<ul class="ppl">${f.dirs.map(li).join('')}</ul>` : '<p>No current officers on the register.</p>')
       + (f.exDirs.length ? `<details class="pex"><summary>Past officers (${gb(f.exN || f.exDirs.length)})</summary><ul class="ppl">${f.exDirs.slice(0, 300).map(li).join('')}</ul></details>` : '')
       + `<p class="note">From the Companies House register of officers, read ${esc(shortD(f.offAt))}. Names, roles and dates only. <a href="${chUrl(f.n)}/officers" rel="nofollow noopener">See it on Companies House \u2197</a></p></section>`;
   }
   // insolvency cases
-  if (f.ins) main += `<section class="card" id="insolvency"><header><h2 style="font-size:16px">${esc(f.nm)} insolvency</h2>${statusPill(f)}</header>`
+  if (f.ins) main += `<section class="card" id="insolvency"><header><h2 style="font-size:16px">Insolvency</h2>${statusPill(f)}</header>`
     + f.ins.map(([k, ds]) => `<h3 class="insk">${esc(insKind(k))}</h3>` + kv(ds.filter(([, d]) => d).sort((a, z) => a[1].localeCompare(z[1])).map(([t, d]) => [insDate(t), esc(longD(d))]))).join('')
     + `<p class="note">From the Companies House insolvency register. The insolvency practitioners handling the case are named there. <a href="${chUrl(f.n)}/insolvency" rel="nofollow noopener">See it on Companies House \u2197</a></p></section>`;
   // timeline
@@ -1167,9 +1160,8 @@ function firmPage(f) {
     for (const c of f.chg) { if (c.d) T.push([c.d, `Registered a charge: ${CHK[c.k][1]}${c.h.some(Boolean) ? ', held by ' + c.h.filter(Boolean).join(', ') : ''}`]); if (c.s) T.push([c.s, `A charge from ${monYr(c.d || c.s)} was satisfied`]); }
     for (const e of EV_BY[f.n] || []) if (EVT[e.t] && !['accounts', 'statement', 'listed'].includes(e.t) && !(f.chg.length && /^charge-/.test(e.t))) T.push([e.d, EVT[e.t](e)]);
     T.sort((a, z) => z[0].localeCompare(a[0]));
-    if (T.length > 1) main += `<section class="card" id="history"><header><h2 style="font-size:16px">${esc(f.nm)} timeline</h2><span class="mute" style="font-size:13px">${plural(T.length, 'event')}</span></header><ol class="tl">${T.slice(0, 120).map(([d, t]) => `<li><time datetime="${d}">${esc(shortD(d))}</time><span>${esc(t)}</span></li>`).join('')}</ol><p class="note">From the Companies House register, filed accounts and the firm\u2019s website, plus changes ${NAME} has seen since it started tracking in ${esc(monYr(ISO))}.</p></section>`; }
+    if (T.length > 1) main += `<section class="card" id="history"><header><h2 style="font-size:16px">Timeline</h2><span class="mute" style="font-size:13px">${plural(T.length, 'event')}</span></header><ol class="tl">${T.slice(0, 120).map(([d, t]) => `<li><time datetime="${d}">${esc(shortD(d))}</time><span>${esc(t)}</span></li>`).join('')}</ol><p class="note">From the Companies House register, filed accounts and the firm\u2019s website, plus changes ${NAME} has seen since it started tracking in ${esc(monYr(ISO))}.</p></section>`; }
   // regulator
-  main += `<section class="card" id="regulator"><header><h2 style="font-size:16px">Checking ${esc(f.nm)} before you ⟪hire⟫ it</h2></header><p>⟪chkLead⟫ ${W && W.acc && W.acc.length ? `${esc(f.nm)}\u2019s website names ${esc(andList(W.acc.map(a => ACCN[a] || a)))}; check with each scheme that the membership is current. ` : ''}${R('⟪chkAsk⟫', f.nation)}</p>${'⟪chkNote⟫' ? `<p class="note">⟪chkNote⟫</p>` : ''}</section>`;
   // quick answers
   const qa = [];
   qa.push([`Who owns ${f.nm}?`, f.own.length ? `Companies House lists ${andList(f.own.slice(0, 4).map(ownerName))}${f.own.length > 4 ? ` and ${f.own.length - 4} more` : ''} as ${f.own.length === 1 ? 'a person' : 'people or companies'} with significant control over ${f.nm}.` : `${f.nm} hasn\u2019t named any people with significant control on the Companies House register.`]);
@@ -1189,14 +1181,14 @@ function firmPage(f) {
   if (W && W.areas && W.areas.length) qa.push([`⟪qaServices⟫ ${f.nm} do?`, `${f.nm}\u2019s website names ${andList(W.areas.map(a => (AREA[a] || a).toLowerCase()))}.`]);
   if (W && W.acc && W.acc.length) qa.push([`Is ${f.nm} accredited?`, `${f.nm}\u2019s website names ${andList(W.acc.map(a => ACCN[a] || a))}. Check with each scheme that the membership is current.`]);
   qa.push([`Is ${f.nm} still trading?`, f.stKey === 'ok' ? `Companies House lists ${f.nm} as active, with its accounts and confirmation statement up to date (${NAME} snapshot ${SYNC}).` : f.stKey === 'od' ? `Companies House lists ${f.nm} as active, but shows ${[past(f.acc.due) && 'its accounts', past(f.cs.due) && 'its confirmation statement'].filter(Boolean).join(' and ')} as overdue.` : f.stKey === 'so' ? `Companies House has proposed striking ${f.nm} off the register.` : `Companies House shows ${f.nm} as \u201C${f.st.toLowerCase()}\u201D.`]);
-  main += `<section class="card" id="faq"><header><h2 style="font-size:16px">Quick answers about ${esc(f.nm)}</h2></header><div class="qa">${qa.map(([q, a]) => `<details><summary>${esc(q)}</summary><p>${esc(a)}</p></details>`).join('')}</div></section>`;
-  main = `<section class="card" id="overview"><header><h2 style="font-size:16px">About ${esc(f.nm)}</h2><span class="mute" style="font-size:13px">Updated ${esc(monYr(ISO))}</span></header><div class="ovw">${overview(f).map(t => `<p>${esc(t)}</p>`).join('')}</div><p class="ovn">Written from the Companies House register. Facts only, no opinions.</p></section>` + main;
+  main += `<section class="card" id="faq"><header><h2 style="font-size:16px">Quick answers</h2></header><div class="qa">${qa.map(([q, a]) => `<details><summary>${esc(q)}</summary><p>${esc(a)}</p></details>`).join('')}</div></section>`;
+  main = `<section class="card" id="overview"><header><h2 style="font-size:16px">About</h2><span class="mute" style="font-size:13px">Updated ${esc(monYr(ISO))}</span></header><div class="ovw">${overview(f).map(t => `<p>${esc(t)}</p>`).join('')}</div><p class="ovn">Written from the Companies House register. Facts only, no opinions.</p></section>` + main;
   // the overview and the checks sit beside the side column; every section after them runs full width
   const sAt = main.indexOf('<section class="card" id="score"'), sEnd = main.indexOf('</section>', sAt >= 0 ? sAt : 0) + 10, rest = main.slice(sEnd);
   if (!BY_PC) { BY_PC = new Map(); for (const x of F) if (x.pc) { if (!BY_PC.has(x.pc)) BY_PC.set(x.pc, []); BY_PC.get(x.pc).push(x); } }
   const sameAddr = (f.pc ? BY_PC.get(f.pc) || [] : []).filter(x => x !== f && x.addr[0] === f.addr[0]).slice(0, 6);
   const side = [
-    `<section class="card"><header><h2 style="font-size:16px">Before you ⟪hire⟫ ⟪a_pro⟫</h2></header><ul class="tips">${R('⟪tipsFirm⟫', f.nation)}</ul>${CFG.calc ? `<p class="note nl"><a href="${L('calculator/')}">⟪calcCardH⟫</a></p>` : ''}</section>`,
+    CFG.calc ? `<section class="card"><header><h2 style="font-size:16px">⟪calcCardH⟫</h2></header><p><a href="${L('calculator/')}">⟪calcMenu⟫</a></p></section>` : '',
     (() => { const n = f.region ? T_OPEN.filter(t => t.region === f.region).length : 0; return n ? `<section class="card"><header><h2 style="font-size:16px">Open tenders in ${esc(f.region)}</h2></header><p>${plural(n, 'public sector ⟪sector⟫ tender')} ${n === 1 ? 'is' : 'are'} open to bids in ${esc(f.region)} now.</p><p class="note nl"><a href="${L('tenders/')}?r=${encodeURIComponent(f.region)}">See the tenders \u2192</a></p></section>` : ''; })(),
     sameAddr.length ? `<section class="card"><header><h2 style="font-size:16px">Same address</h2></header><p>Other firms registered at this office:</p><div class="chips" style="padding-top:0">${sameAddr.map(x => firmHref(x, L) ? `<a class="chip" href="${firmHref(x, L)}">${esc(x.nm)}</a>` : `<span class="chip">${esc(x.nm)}</span>`).join('')}</div></section>` : '',
     f.town && TOWN_PAGED.has(f.town) ? `<section class="card"><header><h2 style="font-size:16px">⟪Pros⟫ in ${esc(f.town)}</h2></header><p>${gb(TOWNS[f.town].length)} ⟪firms⟫ have a registered office in ${esc(f.town)}. <a href="${L(townPath(f.town))}">See them all</a></p></section>` : '',
@@ -1246,7 +1238,6 @@ function townPage(t) {
   const qa = [[`How many ⟪firms⟫ are there in ${t}?`, `${gb(list.length)} ⟪firms⟫ on the Companies House register have a registered office in ${t} (${SYNC} snapshot). Sole traders and partnerships aren\u2019t on the register, so the real number of ⟪pros⟫ is higher, and firms based elsewhere also work in ${t}.`]];
   if (oldest) qa.push([`What is the oldest ⟪firm⟫ in ${t}?`, `${oldest.nm} has one of the oldest records among ⟪firms⟫ in ${t}: it was incorporated on ${longD(oldest.inc)}. Older firms may have changed structure, so the date shows when the current company or LLP was registered.`]);
   if (newest) qa.push([`What is the newest ⟪firm⟫ in ${t}?`, `${newest.nm}, incorporated on ${longD(newest.inc)}.`]);
-  qa.push([`How do I check ⟪a_pro⟫ in ${t}?`, R('⟪qaCheckA⟫', nation).replace('{town}', t)]);
   if (CFG.calc) qa.push([`⟪qaCostQ⟫ ${t}?`, `⟪qaCostA⟫`]);
   const others = TOWN_LIST.filter(([x]) => x !== t && TOWN_PAGED.has(x) && TOWNS[x][0].nation === nation).slice(0, 12);
   const body = `<main class="hp bpg">${phero({dash:1, kicker:`⟪Firms⟫ \u00B7 ${nation}`, h1:`⟪Pros⟫ in ${esc(t)}`, lede:esc(intro), tiles:list, stats:[[gb(list.length), '⟪Firms⟫'], [gb(list.filter(f => f.web).length), 'Websites found'], [dated[0] ? dated[0].inc.slice(0, 4) : '\u2014', 'Earliest record'], [gb(all6), 'Pass all 6 checks']]})}
@@ -1255,7 +1246,7 @@ function townPage(t) {
 <div class="pb"><div class="main">
 <section class="card" id="faq"><header><h2 style="font-size:16px">Quick answers: ⟪pros⟫ in ${esc(t)}</h2></header><div class="qa">${qa.map(([q, a]) => `<details><summary>${esc(q)}</summary><p>${esc(a)}</p></details>`).join('')}</div></section>
 </div><div class="side">
-<section class="card"><header><h2 style="font-size:16px">Before you ⟪hire⟫ ⟪a_pro⟫</h2></header><ul class="tips">${R('⟪tipsTown⟫', nation)}</ul>${CFG.calc ? `<p class="note nl"><a href="${L('calculator/' + (list[0].region ? '?rg=' + REGIONS.indexOf(list[0].region) : ''))}">⟪calcCardH⟫</a></p>` : ''}</section>
+${CFG.calc ? `<section class="card"><header><h2 style="font-size:16px">⟪calcCardH⟫</h2></header><p><a href="${L('calculator/' + (list[0].region ? '?rg=' + REGIONS.indexOf(list[0].region) : ''))}">⟪calcMenu⟫</a></p></section>` : ''}
 ${list[0].region ? `<section class="card"><header><h2 style="font-size:16px">${esc(list[0].region)}</h2></header><p>${esc(t)} is in ${esc(list[0].region)}, which has ${gb(REGF[list[0].region].length)} ⟪firms⟫. <a href="${L(regPath(list[0].region))}">The ${esc(list[0].region)} market</a></p></section>` : ''}
 ${others.length ? `<section class="card"><header><h2 style="font-size:16px">Other towns in ${esc(nation)}</h2></header><div class="chips" style="padding-top:0">${others.map(([x, l]) => `<a class="chip" href="${L(townPath(x))}">${esc(x)} <span class="mute">${gb(l.length)}</span></a>`).join('')}</div></section>` : ''}
 </div></div></div></main>`;
@@ -1999,8 +1990,10 @@ const extLinks = html => html.replace(/<a\b([^>]*?)\bhref="(https?:\/\/[^"]+)"([
   return `<a${a}href="${h}"${rest} target="_blank">`;
 });
 // arrows that iOS draws as emoji get the text-style selector
+// ↗ after a link's text becomes a drawn arrow icon (.xa) that matches the text size; scripts, styles, titles and form fields keep theirs
+const arrows = html => html.split(/(<script\b[\s\S]*?<\/script>|<style\b[\s\S]*?<\/style>|<textarea\b[\s\S]*?<\/textarea>|<title\b[\s\S]*?<\/title>|<option\b[\s\S]*?<\/option>|<[^>]*>)/).map((t, i) => i % 2 ? t : t.replace(/[ \u00A0]?\u2197\uFE0E?/g, '\u2060<span class="xa" aria-hidden="true"></span>')).join('');
 const noEmoji = s => s.replace(/([\u2197\u2198\u2196\u2199\u2194\u2195\u21A9\u21AA\u2B06\u2B07\u27A1\u2B05])(?![\uFE0E\uFE0F])/g, '$1\uFE0E');
-const put = (p, s) => { if (p.endsWith('.html')) s = noEmoji(extLinks(s)); else if (/\.(js)$/.test(p)) s = noEmoji(s); const f = path.join(OUT, p); fs.mkdirSync(path.dirname(f), {recursive:true}); fs.writeFileSync(f, s); };
+const put = (p, s) => { if (p.endsWith('.html')) s = noEmoji(arrows(extLinks(s))); else if (/\.(js)$/.test(p)) s = noEmoji(s); const f = path.join(OUT, p); fs.mkdirSync(path.dirname(f), {recursive:true}); fs.writeFileSync(f, s); };
 // ---------- firm profile: lay each static firm page out with src/fx.js (score, ranks, market position, analyst data) ----------
 const FXBIND_SRC = (() => { const s = CFG.fillJs(fs.readFileSync(path.join(ENG, 'src', 'fx.js'), 'utf8')); return '(function(){"use strict";' + s.slice(s.indexOf('/*BIND-START*/') + 14, s.indexOf('/*BIND-END*/')) + '})();'; })();
 const FX_NAT = {E:'England', S:'Scotland', W:'Wales', N:'Northern Ireland'};
@@ -2103,7 +2096,6 @@ for (const t of TOWN_PAGED) put(townPath(t) + 'index.html', townPage(t));
   let firms = F.filter(f => hasPage(f) && (!ONLY || f.n === ONLY)); if (LIM) firms = firms.slice(0, LIM);
   await fxPool(firms); }
 if (MODE === 'prod') {
-  for (const f of F) if (hasPage(f) && hasBadge(f)) { const a = {brand:f.nm, sc:f.sc, min:BADGE_MIN, month:BADGE_MONTH}; put('badge/' + f.slug + '.svg', badgeBar(a)); put('badge/' + f.slug + '-seal.svg', badgeSeal(a)); }
   const urls = ['', 'directory/', 'insights/', ...(CFG.calc ? ['calculator/'] : []), 'regions/', ...REG_ON.map(regPath), 'rankings/', 'consolidation/', 'borrowing/', ...(T_ON ? ['tenders/', 'tenders/awarded/', ...T_OPEN.map(tPath), ...T_AWD.filter(awardRich).map(aPath)] : []), ...EDITIONS.map(idxPath), 'api/', 'explorer/', 'data/', ...DATASETS.map(x => dataPath(x.s)), '⟪townslug⟫/', 'changes/', 'about/', ...[...TOWN_PAGED].filter(t => !thinTown(t)).map(townPath), ...RANKED.filter(f => hasPage(f) && !thinFirm(f)).map(firmPath)];
   put('sitemap.xml', `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${urls.map(u => `<url><loc>${SITE}/${u}</loc><lastmod>${ISO}</lastmod></url>`).join('\n')}\n</urlset>\n`);
   put('robots.txt', NOINDEX ? 'User-agent: *\nDisallow: /\n' : `User-agent: *\nAllow: /\n\nSitemap: ${SITE}/sitemap.xml\n`);
