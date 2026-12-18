@@ -91,6 +91,12 @@ function cpvOf(rel) {
   add(t.classification);
   for (const it of t.items || []) add(it.classification);
   for (const a of rel.awards || []) for (const it of a.items || []) add(it.classification);
+  // many Procurement Act notices give no main code, only a list of extra ones: then those are all there is
+  if (!out.size) {
+    for (const it of t.items || []) (it.additionalClassifications || []).forEach(add);
+    (t.additionalClassifications || []).forEach(add);
+    for (const a of rel.awards || []) for (const it of a.items || []) (it.additionalClassifications || []).forEach(add);
+  }
   return [...out].filter(Boolean);
 }
 const sitesFor = codes => all.filter(s => codes.some(c => s.cpv.some(p => c.startsWith(p))));
