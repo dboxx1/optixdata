@@ -657,7 +657,7 @@ function conHtml(f) {
     ['Buyers', `${gb(S.buyers.length)} <span class="mute">\u00B7 ${esc(S.buyers.slice(0, 3).join(', '))}${S.buyers.length > 3 ? ' and others' : ''}</span>`],
     ['Latest award', S.last ? esc(longD(S.last)) : ''],
     ['First award', S.first !== '9999' && S.first !== S.last ? esc(longD(S.first)) : ''],
-  ]) + tbl(c.slice(0, 300))
+  ]) + tbl(c.slice(0, 1000))
     + `<p class="note">From award notices published on Contracts Finder and Find a Tender, matched to ${esc(f.nm)} by its company number or its exact registered name and postcode. Values are as the buyer published them. Contains public sector information licensed under the Open Government Licence v3.0.</p></section>`;
 }
 const statusPill = f => `<span class="pill"><span class="dot${STL[f.stKey][0]}"></span>${esc(stLabel(f))}</span>`;
