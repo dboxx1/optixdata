@@ -389,7 +389,7 @@ const ORG_ID = SITE + '/#org', WEB_ID = SITE + '/#website';
 const graphLD = ({canon, title, desc, main, crumbs}) => ld => {
   const nodes = ld.map(({['@context']: _, ...n}) => n);
   const site = {'@type':'WebSite', '@id':WEB_ID, name:NAME, url:SITE + '/', inLanguage:'en-GB', publisher:{'@id':ORG_ID}};
-  const org = {'@type':'Organization', '@id':ORG_ID, name:NAME, url:SITE + '/', logo:{'@type':'ImageObject', url:SITE + '/assets/icon.svg'}, description:'Directory of UK ⟪firms⟫ built from the Companies House register.'};
+  const org = {'@type':'Organization', '@id':ORG_ID, name:NAME, url:SITE + '/', logo:{'@type':'ImageObject', url:SITE + (CFG.optix ? '/assets/logo-512.png' : '/assets/icon.svg')}, description:'Directory of UK ⟪firms⟫ built from the Companies House register.'};
   const web = {'@type':'WebPage', '@id':canon + '#webpage', url:canon, name:title, description:desc, inLanguage:'en-GB', isPartOf:{'@id':WEB_ID}, publisher:{'@id':ORG_ID}, dateModified:ISO, ...(crumbs ? {breadcrumb:{'@id':canon + '#breadcrumb'}} : {}), ...(main ? {mainEntity:{'@id':main}, about:{'@id':main}} : {})};
   const out = [];
   for (const n of nodes) {
@@ -512,7 +512,7 @@ ${MODE === 'preview' ? `<meta name="claude:search" content="${esc((NAME + ': ' +
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
 <script>try{document.documentElement.dataset.mode=localStorage.getItem('⟪slug⟫-mode')||'light'}catch(e){document.documentElement.dataset.mode='light'}${SB_EARLY}</script>
-<link rel="icon" href="${L('assets/icon.svg')}" type="image/svg+xml">
+<link rel="icon" href="${L('favicon.ico')}" sizes="48x48"><link rel="icon" href="${L('assets/icon.svg')}" type="image/svg+xml"><link rel="apple-touch-icon" href="${L('apple-touch-icon.png')}">
 <link rel="stylesheet" href="${L('assets/site.css')}">
 <script type="application/ld+json">${JSON.stringify(graph(ld)).replace(/</g, '\\u003c')}</script>
 </head>
@@ -2038,7 +2038,17 @@ async function fxPool(firms) {
   if (process.env.FX_PROF) console.log(`firm pages: ${firms.length} in ${((performance.now() - t0) / 1000).toFixed(0)}s with ${ws.length} workers`);
 }
 put('assets/site.css', CSS);
-put('assets/icon.svg', monogram());
+// favicons: the site's Optix product mark (the Optix iris, its two notches in the industry colour), as on the Optix sites.
+// icon.svg follows the browser's light or dark tab bar; favicon.ico and the home-screen icon are made by tools/icons-build.py.
+{ const OPTIX = {CareOptix:['#2563EB'], FleetOptix:['#0437F2', '#ff0000'], BuildOptix:['#ff0000'], WasteOptix:['#00c200'], AgencyOptix:['#a855f7'], CleanOptix:['#06b6d4'], FacilityOptix:['#b45309'], FireOptix:['#ea580c'], PropertyOptix:['#0d9488'], SecureOptix:['#1e3a8a'], ScaffoldOptix:['#ff5c00']};
+  const acc = OPTIX[CFG.optix], b = CFG.optix && path.join(ENG, 'brand', CFG.optix.toLowerCase());
+  if (acc && fs.existsSync(b + '.ico')) {
+    put('assets/icon.svg', `<svg xmlns="http://www.w3.org/2000/svg" viewBox="14 14 172 172"><style>.k{fill:#0a0a0a}@media (prefers-color-scheme:dark){.k{fill:#fff}}</style><path class="k" d="M186,186 L186,110.9 L128.4,89.9 L93.4,186Z M14,14 L14,89.1 L71.6,110.1 L106.6,14Z"/><path fill="${acc[0]}" d="M186,14 L110.9,14 L89.9,71.6 L186,106.6Z"/><path fill="${acc[acc.length - 1]}" d="M14,186 L89.1,186 L110.1,128.4 L14,93.4Z"/></svg>`);
+    put('favicon.ico', fs.readFileSync(b + '.ico'));
+    put('apple-touch-icon.png', fs.readFileSync(b + '-180.png'));
+    put('assets/logo-512.png', fs.readFileSync(b + '-512.png'));
+  } else put('assets/icon.svg', monogram());
+}
 put('assets/dir.js', asset('dir.js'));
 put('assets/home.js', asset('home.js'));
 if (CFG.calc) put('assets/calc.js', asset('calc.js'));
