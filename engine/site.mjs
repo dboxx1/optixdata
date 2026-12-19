@@ -2038,12 +2038,12 @@ async function fxPool(firms) {
   if (process.env.FX_PROF) console.log(`firm pages: ${firms.length} in ${((performance.now() - t0) / 1000).toFixed(0)}s with ${ws.length} workers`);
 }
 put('assets/site.css', CSS);
-// favicons: the site's Optix product mark (the Optix iris, its two notches in the industry colour), as on the Optix sites.
-// icon.svg follows the browser's light or dark tab bar; favicon.ico and the home-screen icon are made by tools/icons-build.py.
-{ const OPTIX = {CareOptix:['#2563EB'], FleetOptix:['#0437F2', '#ff0000'], BuildOptix:['#ff0000'], WasteOptix:['#00c200'], AgencyOptix:['#a855f7'], CleanOptix:['#06b6d4'], FacilityOptix:['#b45309'], FireOptix:['#ea580c'], PropertyOptix:['#0d9488'], SecureOptix:['#1e3a8a'], ScaffoldOptix:['#ff5c00']};
-  const acc = OPTIX[CFG.optix], b = CFG.optix && path.join(ENG, 'brand', CFG.optix.toLowerCase());
-  if (acc && fs.existsSync(b + '.ico')) {
-    put('assets/icon.svg', `<svg xmlns="http://www.w3.org/2000/svg" viewBox="14 14 172 172"><style>.k{fill:#0a0a0a}@media (prefers-color-scheme:dark){.k{fill:#fff}}</style><path class="k" d="M186,186 L186,110.9 L128.4,89.9 L93.4,186Z M14,14 L14,89.1 L71.6,110.1 L106.6,14Z"/><path fill="${acc[0]}" d="M186,14 L110.9,14 L89.9,71.6 L186,106.6Z"/><path fill="${acc[acc.length - 1]}" d="M14,186 L89.1,186 L110.1,128.4 L14,93.4Z"/></svg>`);
+// favicons: the site's Optix product icon, the same files the Optix product site uses (its src/app icon.svg, favicon.ico and
+// apple-icon.png, copied into engine/brand as <optix>.svg/.ico/-180.png), plus a 512px logo drawn from the SVG for search results.
+// If a product site's icon changes, copy its three files across again and redraw the 512px logo.
+{ const b = CFG.optix && path.join(ENG, 'brand', CFG.optix.toLowerCase());
+  if (b && fs.existsSync(b + '.svg')) {
+    put('assets/icon.svg', fs.readFileSync(b + '.svg', 'utf8'));
     put('favicon.ico', fs.readFileSync(b + '.ico'));
     put('apple-touch-icon.png', fs.readFileSync(b + '-180.png'));
     put('assets/logo-512.png', fs.readFileSync(b + '-512.png'));
